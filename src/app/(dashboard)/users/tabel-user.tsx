@@ -161,6 +161,36 @@ export function TabelUser({ users, companies, branches }: TabelUserProps) {
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
   }, [buildQueryString, pathname, router, searchParams]);
+  useEffect(() => {
+    const qs = buildQueryString();
+    const currentQs = searchParams.toString();
+    if (qs !== currentQs) {
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [buildQueryString, pathname, router, searchParams]);
+
+  // ⬇️ TAMBAHKAN BLOK INI (setelah baris 163)
+  useEffect(() => {
+    const raw = sessionStorage.getItem("users:scroll");
+    if (!raw) return;
+
+    const raf = requestAnimationFrame(() => {
+      try {
+        const { y, search } = JSON.parse(raw);
+        if (search === window.location.search && typeof y === "number") {
+          const main = document.querySelector("main");
+          if (main) {
+            main.scrollTop = y;
+          } else {
+            window.scrollTo({ top: y, behavior: "instant" });
+          }
+        }
+      } catch {}
+      sessionStorage.removeItem("users:scroll");
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const rawQuery = buildQueryString();
   const detailQuery = rawQuery ? `?${rawQuery}` : "";

@@ -184,7 +184,27 @@ export function TabelDevice({
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
   }, [buildQueryString, pathname, router, searchParams]);
+  useEffect(() => {
+    const raw = sessionStorage.getItem("devices:scroll");
+    if (!raw) return;
 
+    const raf = requestAnimationFrame(() => {
+      try {
+        const { y, search } = JSON.parse(raw);
+        if (search === window.location.search && typeof y === "number") {
+          const main = document.querySelector("main");
+          if (main) {
+            main.scrollTop = y;
+          } else {
+            window.scrollTo({ top: y, behavior: "instant" });
+          }
+        }
+      } catch {}
+      sessionStorage.removeItem("devices:scroll");
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, []);
   const rawQuery = buildQueryString();
   const detailQuery = rawQuery ? `?${rawQuery}` : "";
 

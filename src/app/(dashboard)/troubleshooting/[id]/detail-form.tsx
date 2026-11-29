@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Wrench, Check, Tag } from "lucide-react";
 import { updateTiket } from "../actions";
 import {
@@ -10,15 +10,22 @@ import {
   urgencyColor,
   statusColor,
 } from "@/config/ticket-fields";
+import { SearchableSelect } from "@/components/searchable-select";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
 type UserOpt = Option & {
   divisi: string | null;
   companyId: number | null;
+  branchId?: number | null;
   status: string;
 };
-type DeviceOpt = Option & { userId: number | null };
+type DeviceOpt = Option & {
+  userId: number | null;
+  kodeInventaris?: string | null;
+  merk?: string | null;
+  tipe?: string | null;
+};
 
 type TicketData = {
   id: number;
@@ -52,7 +59,6 @@ const fieldWrap =
 const fieldLabel = "mb-0.5 block text-[11px] font-medium text-slate-400";
 const fieldInput =
   "w-full border-0 border-b border-dashed border-slate-200 bg-transparent p-0 pb-0.5 text-sm font-medium text-slate-800 focus:border-solid focus:border-indigo-400 focus:outline-none focus:ring-0";
-const fieldSelect = fieldInput + " cursor-pointer";
 const fieldTextarea = fieldInput + " resize-y";
 
 export function DetailFormTiket({
@@ -68,6 +74,9 @@ export function DetailFormTiket({
   users: UserOpt[];
   devices: DeviceOpt[];
 }) {
+  const [kategori, setKategori] = useState(ticket.kategori ?? "");
+  const [urgency, setUrgency] = useState(ticket.prioritas);
+  const [status, setStatus] = useState(ticket.status);
   const [companyId, setCompanyId] = useState(
     ticket.companyId ? String(ticket.companyId) : "",
   );
@@ -90,21 +99,101 @@ export function DetailFormTiket({
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
 
-  const filteredBranches = companyId
-    ? branches.filter((b) => b.companyId === Number(companyId))
-    : [];
-  const filteredDevices = userTerkendalaId
-    ? devices.filter((d) => d.userId === Number(userTerkendalaId))
-    : devices;
-
-  // Filter user aktif untuk Pelapor dan User Terkendala
-  const activeUsers = users.filter(
-    (u) => (u.status ?? "").trim().toLowerCase() === "aktif",
+  const filteredBranches = useMemo(
+    () =>
+      companyId
+        ? branches.filter((b) => b.companyId === Number(companyId))
+        : [],
+    [branches, companyId],
   );
 
-  // Filter khusus Teknisi: Aktif dan Divisi IT-CI-BD
-  const teknisiUsers = activeUsers.filter(
-    (u) => (u.divisi ?? "").trim().toUpperCase() === "IT-CI-BD",
+  const filteredDevices = useMemo(
+    () =>
+      userTerkendalaId
+        ? devices.filter((d) => d.userId === Number(userTerkendalaId))
+        : devices,
+    [devices, userTerkendalaId],
+  );
+
+  // User aktif + user yang sudah terpasang pada tiket ini agar tidak hilang
+  const selectableUsers = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          (u.status ?? "").trim().toLowerCase() === "aktif" ||
+          u.id === ticket.userId ||
+          u.id === ticket.userTerkendalaId,
+      ),
+    [users, ticket.userId, ticket.userTerkendalaId],
+  );
+
+  // Teknisi: Aktif & Divisi IT-CI-BD (+ teknisi yang sudah terpilih sebelumnya)
+  const selectableTeknisi = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          ((u.status ?? "").trim().toLowerCase() === "aktif" &&
+            (u.divisi ?? "").trim().toUpperCase() === "IT-CI-BD") ||
+          u.id === ticket.teknisiId,
+      ),
+    [users, ticket.teknisiId],
+  );
+
+  const kategoriOptions = useMemo(
+    () => KATEGORI_MASALAH.map((k) => ({ value: k, label: k })),
+    [],
+  );
+
+  const urgencySelectOptions = useMemo(
+    () => URGENCY_OPTIONS.map((u) => ({ value: u, label: u })),
+    [],
+  );
+
+  const statusSelectOptions = useMemo(
+    () => STATUS_OPTIONS.map((s) => ({ value: s, label: s })),
+    [],
+  );
+
+  const userOptions = useMemo(
+    () =>
+      selectableUsers.map((u) => ({
+        value: String(u.id),
+        label: u.nama,
+        sublabel: u.divisi ?? undefined,
+      })),
+    [selectableUsers],
+  );
+
+  const teknisiOptions = useMemo(
+    () =>
+      selectableTeknisi.map((u) => ({
+        value: String(u.id),
+        label: u.nama,
+        sublabel: u.divisi ?? undefined,
+      })),
+    [selectableTeknisi],
+  );
+
+  const deviceOptions = useMemo(
+    () =>
+      filteredDevices.map((d) => ({
+        value: String(d.id),
+        label: d.nama,
+        sublabel:
+          [d.kodeInventaris, d.merk, d.tipe].filter(Boolean).join(" · ") ||
+          undefined,
+      })),
+    [filteredDevices],
+  );
+
+  const companyOptions = useMemo(
+    () => companies.map((c) => ({ value: String(c.id), label: c.nama })),
+    [companies],
+  );
+
+  const branchOptions = useMemo(
+    () => filteredBranches.map((b) => ({ value: String(b.id), label: b.nama })),
+    [filteredBranches],
   );
 
   function handleUserTerkendalaChange(value: string) {
@@ -113,6 +202,20 @@ export function DetailFormTiket({
     if (u) {
       setDivisi(u.divisi ?? "");
       setCompanyId(u.companyId ? String(u.companyId) : "");
+      setBranchId(u.branchId ? String(u.branchId) : "");
+    }
+  }
+
+  function handleCompanyChange(nextCompanyId: string) {
+    setCompanyId(nextCompanyId);
+    if (!nextCompanyId) {
+      setBranchId("");
+      return;
+    }
+    const stillValid = branches.some(
+      (b) => b.id === Number(branchId) && b.companyId === Number(nextCompanyId),
+    );
+    if (!stillValid) {
       setBranchId("");
     }
   }
@@ -156,18 +259,18 @@ export function DetailFormTiket({
                   <span
                     className={
                       "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                      urgencyColor(ticket.prioritas)
+                      urgencyColor(urgency)
                     }
                   >
-                    {ticket.prioritas}
+                    {urgency}
                   </span>
                   <span
                     className={
                       "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                      statusColor(ticket.status)
+                      statusColor(status)
                     }
                   >
-                    {ticket.status}
+                    {status}
                   </span>
                 </div>
               </div>
@@ -175,7 +278,7 @@ export function DetailFormTiket({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
+                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 cursor-pointer"
               >
                 <Check className="h-4 w-4" />
                 {saving ? "Menyimpan..." : "Simpan Perubahan"}
@@ -192,46 +295,38 @@ export function DetailFormTiket({
         <div className="grid gap-3 sm:grid-cols-3">
           <div className={fieldWrap}>
             <label className={fieldLabel}>Kategori</label>
-            <select
+            <SearchableSelect
               name="kategori"
-              defaultValue={ticket.kategori ?? ""}
-              className={fieldSelect}
-            >
-              <option value="">-</option>
-              {KATEGORI_MASALAH.map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-            </select>
+              value={kategori}
+              onChange={setKategori}
+              options={kategoriOptions}
+              variant="underline"
+              placeholder="Ketik atau pilih kategori…"
+            />
           </div>
           <div className={fieldWrap}>
             <label className={fieldLabel}>Urgency</label>
-            <select
+            <SearchableSelect
               name="urgency"
-              defaultValue={ticket.prioritas}
-              className={fieldSelect}
-            >
-              {URGENCY_OPTIONS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
+              value={urgency}
+              onChange={(val) => setUrgency(val || ticket.prioritas)}
+              options={urgencySelectOptions}
+              variant="underline"
+              allowClear={false}
+              placeholder="Pilih urgency…"
+            />
           </div>
           <div className={fieldWrap}>
             <label className={fieldLabel}>Status</label>
-            <select
+            <SearchableSelect
               name="status"
-              defaultValue={ticket.status}
-              className={fieldSelect}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+              value={status}
+              onChange={(val) => setStatus(val || ticket.status)}
+              options={statusSelectOptions}
+              variant="underline"
+              allowClear={false}
+              placeholder="Pilih status…"
+            />
           </div>
         </div>
 
@@ -248,53 +343,38 @@ export function DetailFormTiket({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className={fieldWrap}>
             <label className={fieldLabel}>Pelapor</label>
-            <select
+            <SearchableSelect
               name="user_id"
               value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              className={fieldSelect}
-            >
-              <option value="">-</option>
-              {activeUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nama}
-                </option>
-              ))}
-            </select>
+              onChange={setUserId}
+              options={userOptions}
+              variant="underline"
+              placeholder="Ketik nama pelapor…"
+            />
           </div>
           <div className={fieldWrap}>
             <label className={fieldLabel}>User Terkendala</label>
-            <select
+            <SearchableSelect
               name="user_terkendala_id"
               value={userTerkendalaId}
-              onChange={(e) => handleUserTerkendalaChange(e.target.value)}
-              className={fieldSelect}
-            >
-              <option value="">-</option>
-              {activeUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nama}
-                </option>
-              ))}
-            </select>
+              onChange={handleUserTerkendalaChange}
+              options={userOptions}
+              variant="underline"
+              placeholder="Ketik nama user…"
+            />
           </div>
         </div>
 
         <div className={fieldWrap}>
           <label className={fieldLabel}>Perangkat Terkendala</label>
-          <select
+          <SearchableSelect
             name="device_id"
             value={deviceId}
-            onChange={(e) => setDeviceId(e.target.value)}
-            className={fieldSelect}
-          >
-            <option value="">Tidak ada</option>
-            {filteredDevices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.nama}
-              </option>
-            ))}
-          </select>
+            onChange={setDeviceId}
+            options={deviceOptions}
+            variant="underline"
+            placeholder="Ketik nama atau kode perangkat…"
+          />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -310,42 +390,26 @@ export function DetailFormTiket({
           </div>
           <div className={fieldWrap}>
             <label className={fieldLabel}>Perusahaan</label>
-            <select
+            <SearchableSelect
               name="company_id"
               value={companyId}
-              onChange={(e) => {
-                setCompanyId(e.target.value);
-                setBranchId("");
-              }}
-              className={fieldSelect}
-            >
-              <option value="">-</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nama}
-                </option>
-              ))}
-            </select>
+              onChange={handleCompanyChange}
+              options={companyOptions}
+              variant="underline"
+              placeholder="Ketik perusahaan…"
+            />
           </div>
           <div className={fieldWrap}>
             <label className={fieldLabel}>Cabang</label>
-            <select
+            <SearchableSelect
               name="branch_id"
               value={branchId}
-              onChange={(e) => setBranchId(e.target.value)}
+              onChange={setBranchId}
+              options={branchOptions}
               disabled={!companyId}
-              className={
-                fieldSelect +
-                " disabled:cursor-not-allowed disabled:text-slate-300"
-              }
-            >
-              <option value="">-</option>
-              {filteredBranches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.nama}
-                </option>
-              ))}
-            </select>
+              variant="underline"
+              placeholder={companyId ? "Ketik cabang…" : "Pilih PT dulu"}
+            />
           </div>
         </div>
 
@@ -363,19 +427,14 @@ export function DetailFormTiket({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className={fieldWrap}>
             <label className={fieldLabel}>Teknisi</label>
-            <select
+            <SearchableSelect
               name="teknisi_id"
               value={teknisiId}
-              onChange={(e) => setTeknisiId(e.target.value)}
-              className={fieldSelect}
-            >
-              <option value="">Belum ditugaskan</option>
-              {teknisiUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nama}
-                </option>
-              ))}
-            </select>
+              onChange={setTeknisiId}
+              options={teknisiOptions}
+              variant="underline"
+              placeholder="Ketik nama teknisi…"
+            />
           </div>
           <div className={fieldWrap}>
             <label className={fieldLabel}>Diagnosa</label>

@@ -194,6 +194,17 @@ export function BarisDevice({
   const warnaUsia = usiaBadgeColor(device.tglBeli);
   const detailHref = `/devices/${device.id}${detailQuery}`;
 
+  function simpanPosisiScroll() {
+    const main = document.querySelector("main");
+    sessionStorage.setItem(
+      "devices:scroll",
+      JSON.stringify({
+        y: main ? main.scrollTop : window.scrollY,
+        search: window.location.search,
+      }),
+    );
+  }
+
   return (
     <tr className="border-t border-slate-100 hover:bg-slate-50/60 transition-colors">
       <td className="px-4 py-3.5 align-top text-slate-500">{index + 1}</td>
@@ -201,6 +212,7 @@ export function BarisDevice({
       <td className="w-[320px] max-w-[320px] px-4 py-3.5 align-top whitespace-normal break-words">
         <Link
           href={detailHref}
+          onClick={simpanPosisiScroll}
           className="group flex items-start gap-3 max-w-full"
         >
           <div className="shrink-0 w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center mt-0.5">
@@ -275,6 +287,7 @@ export function BarisDevice({
         <div className="flex gap-1 justify-end">
           <Link
             href={detailHref}
+            onClick={simpanPosisiScroll}
             title="Lihat riwayat & lampiran"
             aria-label="Riwayat"
             className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"

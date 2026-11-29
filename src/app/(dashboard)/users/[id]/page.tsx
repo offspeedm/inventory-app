@@ -107,6 +107,7 @@ export default async function UserDetailPage({
     <div>
       <Link
         href={backHref}
+        scroll={false}
         className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-indigo-600"
       >
         <ArrowLeft className="h-4 w-4" />

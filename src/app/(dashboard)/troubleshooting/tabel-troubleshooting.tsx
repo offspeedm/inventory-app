@@ -1,11 +1,25 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Search,
+  X,
+  RotateCcw,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Check,
+  SlidersHorizontal,
+  ChevronDown,
+} from "lucide-react";
 import { BarisTiket } from "./baris-troubleshooting";
-import { FilterDropdown } from "@/components/filter-dropdown";
 import { PaginationBar } from "@/components/pagination-bar";
-import { KATEGORI_MASALAH, URGENCY_OPTIONS, STATUS_OPTIONS } from "@/config/ticket-fields";
+import {
+  KATEGORI_MASALAH,
+  URGENCY_OPTIONS,
+  STATUS_OPTIONS,
+} from "@/config/ticket-fields";
 
 type Company = { id: number; nama: string };
 type Branch = { id: number; nama: string; companyId: number | null };
@@ -15,9 +29,18 @@ type UserOpt = {
   divisi: string | null;
   companyId: number | null;
   branchId: number | null;
+  status: string;
 };
-type DeviceOpt = { id: number; nama: string; userId: number | null };
-type TicketRow = {
+type DeviceOpt = {
+  id: number;
+  nama: string;
+  userId: number | null;
+  kodeInventaris?: string | null;
+  merk?: string | null;
+  tipe?: string | null;
+};
+
+export type TicketRow = {
   id: number;
   noTiket: string | null;
   judul: string;
@@ -45,8 +68,30 @@ type TicketRow = {
   attachmentsCount: number;
 };
 
-type SortField = "judul" | "urgency" | "status";
+type SortField =
+  | "terbaru"
+  | "judul"
+  | "urgency"
+  | "status"
+  | "pelapor"
+  | "teknisi";
 type SortDir = "asc" | "desc";
+
+function parseNumberList(param: string | null): number[] {
+  if (!param) return [];
+  return param
+    .split(",")
+    .map((v) => Number(v.trim()))
+    .filter((n) => !Number.isNaN(n) && n > 0);
+}
+
+function parseStringList(param: string | null): string[] {
+  if (!param) return [];
+  return param
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
 
 export function TabelTiket({
   tickets,
@@ -61,162 +106,643 @@ export function TabelTiket({
   devices: DeviceOpt[];
   users: UserOpt[];
 }) {
-  const [cari, setCari] = useState("");
-  const [selectedKategori, setSelectedKategori] = useState<string[]>([]);
-  const [selectedUrgency, setSelectedUrgency] = useState<string[]>([]);
-  const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
-  const [sortField, setSortField] = useState<SortField>("judul");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-  function toggle(setter: React.Dispatch<React.SetStateAction<string[]>>, value: string) {
-    setter((prev) => (prev.includes(value) ? prev.filter((x) => x !== value) : [...prev, value]));
-    setPage(1);
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [selectedCompanies, setSelectedCompanies] = useState<number[]>(() =>
+    parseNumberList(searchParams.get("company")),
+  );
+  const [selectedBranches, setSelectedBranches] = useState<number[]>(() =>
+    parseNumberList(searchParams.get("branch")),
+  );
+  const [selectedKategori, setSelectedKategori] = useState<string[]>(() =>
+    parseStringList(searchParams.get("kategori")),
+  );
+  const [selectedUrgency, setSelectedUrgency] = useState<string[]>(() =>
+    parseStringList(searchParams.get("urgency")),
+  );
+  const [selectedStatus, setSelectedStatus] = useState<string[]>(() =>
+    parseStringList(searchParams.get("status")),
+  );
+
+  // Pencarian cepat di dalam slicer
+  const [companyFilterQuery, setCompanyFilterQuery] = useState("");
+  const [branchFilterQuery, setBranchFilterQuery] = useState("");
+  const [kategoriFilterQuery, setKategoriFilterQuery] = useState("");
+
+  const [isFilterOpen, setIsFilterOpen] = useState<boolean>(() =>
+    Boolean(
+      searchParams.get("company") ||
+      searchParams.get("branch") ||
+      searchParams.get("kategori") ||
+      searchParams.get("urgency") ||
+      searchParams.get("status"),
+    ),
+  );
+
+  const [sortField, setSortField] = useState<SortField>(() => {
+    const s = searchParams.get("sort");
+    if (
+      s === "terbaru" ||
+      s === "judul" ||
+      s === "urgency" ||
+      s === "status" ||
+      s === "pelapor" ||
+      s === "teknisi"
+    ) {
+      return s;
+    }
+    return "terbaru";
+  });
+  const [sortDir, setSortDir] = useState<SortDir>(() =>
+    searchParams.get("dir") === "asc" ? "asc" : "desc",
+  );
+
+  const [page, setPage] = useState<number>(() => {
+    const p = Number(searchParams.get("page"));
+    return !Number.isNaN(p) && p > 0 ? p : 1;
+  });
+  const [pageSize, setPageSize] = useState<number>(() => {
+    const s = Number(searchParams.get("size"));
+    return [10, 25, 50, 100].includes(s) ? s : 10;
+  });
+
+  const autoEditId = useMemo(() => {
+    const e = Number(searchParams.get("edit"));
+    return !Number.isNaN(e) && e > 0 ? e : null;
+  }, [searchParams]);
+
+  const buildQueryString = useCallback(() => {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (selectedCompanies.length > 0)
+      params.set("company", selectedCompanies.join(","));
+    if (selectedBranches.length > 0)
+      params.set("branch", selectedBranches.join(","));
+    if (selectedKategori.length > 0)
+      params.set("kategori", selectedKategori.join(","));
+    if (selectedUrgency.length > 0)
+      params.set("urgency", selectedUrgency.join(","));
+    if (selectedStatus.length > 0)
+      params.set("status", selectedStatus.join(","));
+    if (sortField !== "terbaru") params.set("sort", sortField);
+    if (sortDir !== "desc") params.set("dir", sortDir);
+    if (page > 1) params.set("page", String(page));
+    if (pageSize !== 10) params.set("size", String(pageSize));
+    return params.toString();
+  }, [
+    search,
+    selectedCompanies,
+    selectedBranches,
+    selectedKategori,
+    selectedUrgency,
+    selectedStatus,
+    sortField,
+    sortDir,
+    page,
+    pageSize,
+  ]);
+
+  useEffect(() => {
+    const qs = buildQueryString();
+    const currentQs = searchParams.toString();
+    if (qs !== currentQs) {
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [buildQueryString, pathname, router, searchParams]);
+
+  useEffect(() => {
+    const raw = sessionStorage.getItem("troubleshooting:scroll");
+    if (!raw) return;
+
+    const raf = requestAnimationFrame(() => {
+      try {
+        const { y, search } = JSON.parse(raw);
+        if (search === window.location.search && typeof y === "number") {
+          const main = document.querySelector("main");
+          if (main) {
+            main.scrollTop = y;
+          } else {
+            window.scrollTo({ top: y, behavior: "instant" });
+          }
+        }
+      } catch {}
+      sessionStorage.removeItem("troubleshooting:scroll");
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const rawQuery = buildQueryString();
+  const detailQuery = rawQuery ? `?${rawQuery}` : "";
+
+  const availableBranches = useMemo(() => {
+    if (selectedCompanies.length === 0) return branches;
+    return branches.filter(
+      (b) => b.companyId !== null && selectedCompanies.includes(b.companyId),
+    );
+  }, [branches, selectedCompanies]);
+
+  const visibleCompanies = useMemo(() => {
+    const q = companyFilterQuery.trim().toLowerCase();
+    if (!q) return companies;
+    return companies.filter((c) => c.nama.toLowerCase().includes(q));
+  }, [companies, companyFilterQuery]);
+
+  const visibleBranches = useMemo(() => {
+    const q = branchFilterQuery.trim().toLowerCase();
+    if (!q) return availableBranches;
+    return availableBranches.filter((b) => b.nama.toLowerCase().includes(q));
+  }, [availableBranches, branchFilterQuery]);
+
+  const visibleKategori = useMemo(() => {
+    const q = kategoriFilterQuery.trim().toLowerCase();
+    if (!q) return KATEGORI_MASALAH;
+    return KATEGORI_MASALAH.filter((k) => k.toLowerCase().includes(q));
+  }, [kategoriFilterQuery]);
+
+  function toggleNumber(list: number[], id: number): number[] {
+    return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
   }
-  function resetFilter() {
-    setSelectedKategori([]);
-    setSelectedUrgency([]);
-    setSelectedStatus([]);
-    setPage(1);
+
+  function toggleString(list: string[], val: string): string[] {
+    return list.includes(val) ? list.filter((x) => x !== val) : [...list, val];
   }
-  function toggleSort(field: SortField) {
-    if (sortField === field) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortField(field);
-      setSortDir("asc");
+
+  function handleToggleCompany(companyId: number) {
+    const nextCompanies = toggleNumber(selectedCompanies, companyId);
+    setSelectedCompanies(nextCompanies);
+    if (nextCompanies.length > 0) {
+      setSelectedBranches((prev) =>
+        prev.filter((bId) => {
+          const branch = branches.find((b) => b.id === bId);
+          return (
+            branch?.companyId !== null &&
+            branch?.companyId !== undefined &&
+            nextCompanies.includes(branch.companyId)
+          );
+        }),
+      );
     }
     setPage(1);
   }
 
-  const filtered = useMemo(() => {
-    const keyword = cari.trim().toLowerCase();
+  const activeFilterCount =
+    selectedCompanies.length +
+    selectedBranches.length +
+    selectedKategori.length +
+    selectedUrgency.length +
+    selectedStatus.length;
 
-    let data = tickets.filter((t) => {
-      if (selectedKategori.length > 0 && !selectedKategori.includes(t.kategori ?? "")) return false;
-      if (selectedUrgency.length > 0 && !selectedUrgency.includes(t.prioritas)) return false;
-      if (selectedStatus.length > 0 && !selectedStatus.includes(t.status)) return false;
-      if (!keyword) return true;
-      return [
-        t.noTiket,
-        t.judul,
-        t.kendala,
-        t.kategori,
-        t.device?.nama,
-        t.user?.nama,
-        t.userTerkendala?.nama,
-        t.teknisi?.nama,
-        t.divisi,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(keyword);
+  function resetAllFilters() {
+    setSelectedCompanies([]);
+    setSelectedBranches([]);
+    setSelectedKategori([]);
+    setSelectedUrgency([]);
+    setSelectedStatus([]);
+    setCompanyFilterQuery("");
+    setBranchFilterQuery("");
+    setKategoriFilterQuery("");
+    setPage(1);
+  }
+
+  const filteredTickets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+
+    return tickets.filter((t) => {
+      if (q) {
+        const haystack = [
+          t.noTiket,
+          t.judul,
+          t.kendala,
+          t.diagnosa,
+          t.solusi,
+          t.kategori,
+          t.prioritas,
+          t.status,
+          t.device?.nama,
+          t.user?.nama,
+          t.userTerkendala?.nama,
+          t.teknisi?.nama,
+          t.divisi,
+          t.company?.nama,
+          t.branch?.nama,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      if (
+        selectedCompanies.length > 0 &&
+        (!t.companyId || !selectedCompanies.includes(t.companyId))
+      ) {
+        return false;
+      }
+
+      if (
+        selectedBranches.length > 0 &&
+        (!t.branchId || !selectedBranches.includes(t.branchId))
+      ) {
+        return false;
+      }
+
+      if (
+        selectedKategori.length > 0 &&
+        !selectedKategori.includes(t.kategori ?? "")
+      ) {
+        return false;
+      }
+
+      if (
+        selectedUrgency.length > 0 &&
+        !selectedUrgency.includes(t.prioritas)
+      ) {
+        return false;
+      }
+
+      if (selectedStatus.length > 0 && !selectedStatus.includes(t.status)) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [
+    tickets,
+    search,
+    selectedCompanies,
+    selectedBranches,
+    selectedKategori,
+    selectedUrgency,
+    selectedStatus,
+  ]);
+
+  const sortedTickets = useMemo(() => {
+    const copy = [...filteredTickets];
+    const dir = sortDir === "asc" ? 1 : -1;
+
+    copy.sort((a, b) => {
+      if (sortField === "terbaru") {
+        const timeA = new Date(a.tglLapor).getTime();
+        const timeB = new Date(b.tglLapor).getTime();
+        if (timeA !== timeB) return (timeA - timeB) * dir;
+        return (a.id - b.id) * dir;
+      }
+      if (sortField === "judul") {
+        return a.judul.localeCompare(b.judul, "id") * dir;
+      }
+      if (sortField === "urgency") {
+        return a.prioritas.localeCompare(b.prioritas, "id") * dir;
+      }
+      if (sortField === "status") {
+        return a.status.localeCompare(b.status, "id") * dir;
+      }
+      if (sortField === "pelapor") {
+        const nameA = a.userTerkendala?.nama ?? a.user?.nama ?? "";
+        const nameB = b.userTerkendala?.nama ?? b.user?.nama ?? "";
+        return nameA.localeCompare(nameB, "id") * dir;
+      }
+      if (sortField === "teknisi") {
+        const tekA = `${a.teknisi?.nama ?? ""} ${a.company?.nama ?? ""}`;
+        const tekB = `${b.teknisi?.nama ?? ""} ${b.company?.nama ?? ""}`;
+        return tekA.localeCompare(tekB, "id") * dir;
+      }
+      return 0;
     });
 
-    data = [...data].sort((a, b) => {
-      let cmp = 0;
-      if (sortField === "judul") cmp = a.judul.localeCompare(b.judul);
-      if (sortField === "urgency") cmp = a.prioritas.localeCompare(b.prioritas);
-      if (sortField === "status") cmp = a.status.localeCompare(b.status);
-      return sortDir === "asc" ? cmp : -cmp;
-    });
+    return copy;
+  }, [filteredTickets, sortField, sortDir]);
 
-    return data;
-  }, [tickets, cari, selectedKategori, selectedUrgency, selectedStatus, sortField, sortDir]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalItems = sortedTickets.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const activeCount = selectedKategori.length + selectedUrgency.length + selectedStatus.length;
-  const inputClass =
-    "rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500";
+  const paginatedTickets = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return sortedTickets.slice(start, start + pageSize);
+  }, [sortedTickets, safePage, pageSize]);
+
+  function handleSort(field: SortField) {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDir(field === "terbaru" ? "desc" : "asc");
+    }
+    setPage(1);
+  }
 
   return (
-    <div>
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            value={cari}
-            onChange={(e) => {
-              setCari(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari no tiket, judul, kendala, pelapor, teknisi..."
-            className={inputClass + " w-full pl-9"}
-          />
+    <div className="space-y-3">
+      {/* ================= FILTER SLICER DROPDOWN CARD ================= */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={isFilterOpen}
+          onClick={() => setIsFilterOpen((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setIsFilterOpen((prev) => !prev);
+            }
+          }}
+          className={
+            "flex flex-wrap items-center justify-between gap-2 bg-slate-50/80 px-4 py-2.5 transition hover:bg-slate-100/80 select-none cursor-pointer " +
+            (isFilterOpen ? "border-b border-slate-200" : "")
+          }
+        >
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-600" />
+            <span className="text-xs font-semibold tracking-wider text-slate-600 uppercase">
+              Filter Tiket
+            </span>
+            {activeFilterCount > 0 && (
+              <span className="inline-flex items-center rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                {activeFilterCount} aktif
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  resetAllFilters();
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset Filter
+              </button>
+            )}
+
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+              <span>{isFilterOpen ? "Tutup" : "Tampilkan"}</span>
+              <ChevronDown
+                className={`h-4 w-4 text-slate-500 transition-transform duration-200 ${
+                  isFilterOpen ? "rotate-180" : ""
+                }`}
+              />
+            </span>
+          </div>
         </div>
 
-        <FilterDropdown
-          activeCount={activeCount}
-          onReset={resetFilter}
-          sections={[
-            {
-              title: "Kategori",
-              options: KATEGORI_MASALAH.map((k) => ({
-                key: k,
-                label: k,
-                checked: selectedKategori.includes(k),
-                onToggle: () => toggle(setSelectedKategori, k),
-              })),
-            },
-            {
-              title: "Urgency",
-              options: URGENCY_OPTIONS.map((u) => ({
-                key: u,
-                label: u,
-                checked: selectedUrgency.includes(u),
-                onToggle: () => toggle(setSelectedUrgency, u),
-              })),
-            },
-            {
-              title: "Status",
-              options: STATUS_OPTIONS.map((s) => ({
-                key: s,
-                label: s,
-                checked: selectedStatus.includes(s),
-                onToggle: () => toggle(setSelectedStatus, s),
-              })),
-            },
-          ]}
-        />
+        {/* Isi Dropdown: Grid 12 Kolom */}
+        {isFilterOpen && (
+          <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            {/* Kolom 1: Perusahaan */}
+            <div className="flex flex-col p-3 lg:col-span-3">
+              <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
+                Perusahaan
+              </div>
+              {companies.length > 5 && (
+                <SlicerSearchInput
+                  value={companyFilterQuery}
+                  onChange={setCompanyFilterQuery}
+                  placeholder="Ketik perusahaan…"
+                />
+              )}
+              <div className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+                {visibleCompanies.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-slate-400">
+                    Tidak ditemukan
+                  </p>
+                ) : (
+                  visibleCompanies.map((c) => (
+                    <SlicerButton
+                      key={c.id}
+                      label={c.nama.replace(/^PT\.?\s*/i, "")}
+                      active={selectedCompanies.includes(c.id)}
+                      onClick={() => handleToggleCompany(c.id)}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Kolom 2: Cabang */}
+            <div className="flex flex-col p-3 lg:col-span-3">
+              <div className="mb-2 flex items-center justify-center gap-1.5 border-b border-slate-100 pb-1.5 text-center">
+                <span className="text-xs font-semibold text-slate-700">
+                  Cabang
+                </span>
+                {selectedCompanies.length > 0 && (
+                  <span className="text-[11px] text-slate-400">
+                    ({availableBranches.length})
+                  </span>
+                )}
+              </div>
+              {availableBranches.length > 6 && (
+                <SlicerSearchInput
+                  value={branchFilterQuery}
+                  onChange={setBranchFilterQuery}
+                  placeholder="Ketik nama cabang…"
+                />
+              )}
+              {visibleBranches.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-400">
+                  Tidak ada cabang
+                </p>
+              ) : (
+                <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto">
+                  {visibleBranches.map((b) => (
+                    <SlicerButton
+                      key={b.id}
+                      label={b.nama}
+                      compact
+                      active={selectedBranches.includes(b.id)}
+                      onClick={() => {
+                        setSelectedBranches((prev) => toggleNumber(prev, b.id));
+                        setPage(1);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Kolom 3: Kategori */}
+            <div className="flex flex-col p-3 lg:col-span-2">
+              <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
+                Kategori
+              </div>
+              {KATEGORI_MASALAH.length > 5 && (
+                <SlicerSearchInput
+                  value={kategoriFilterQuery}
+                  onChange={setKategoriFilterQuery}
+                  placeholder="Ketik kategori…"
+                />
+              )}
+              <div className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+                {visibleKategori.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-slate-400">
+                    Tidak ditemukan
+                  </p>
+                ) : (
+                  visibleKategori.map((kat) => (
+                    <SlicerButton
+                      key={kat}
+                      label={kat}
+                      active={selectedKategori.includes(kat)}
+                      onClick={() => {
+                        setSelectedKategori((prev) => toggleString(prev, kat));
+                        setPage(1);
+                      }}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Kolom 4: Urgency */}
+            <div className="flex flex-col p-3 lg:col-span-2">
+              <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
+                Urgency
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {URGENCY_OPTIONS.map((urg) => (
+                  <SlicerButton
+                    key={urg}
+                    label={urg}
+                    active={selectedUrgency.includes(urg)}
+                    onClick={() => {
+                      setSelectedUrgency((prev) => toggleString(prev, urg));
+                      setPage(1);
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Kolom 5: Status */}
+            <div className="flex flex-col p-3 lg:col-span-2">
+              <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
+                Status
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {STATUS_OPTIONS.map((st) => (
+                  <SlicerButton
+                    key={st}
+                    label={st}
+                    active={selectedStatus.includes(st)}
+                    onClick={() => {
+                      setSelectedStatus((prev) => toggleString(prev, st));
+                      setPage(1);
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      <p className="mb-2 text-xs text-slate-400">
-        Menampilkan {paged.length} dari {filtered.length} tiket (total {tickets.length}).
+      {/* ================= TEXTBOX SEARCH ================= */}
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Cari no tiket, judul, kendala, perangkat, pelapor, teknisi..."
+          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+        />
+        {search && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setPage(1);
+            }}
+            aria-label="Hapus pencarian"
+            className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Info jumlah data */}
+      <p className="text-xs text-slate-500">
+        Menampilkan{" "}
+        <span className="font-medium text-slate-700">
+          {paginatedTickets.length}
+        </span>{" "}
+        dari <span className="font-medium text-slate-700">{totalItems}</span>{" "}
+        tiket (total {tickets.length}).
       </p>
 
-      <div className="rounded-xl border border-slate-200 bg-white">
+      {/* ================= TABEL TIKET ================= */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
+          <table className="w-full min-w-[880px] text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/80 text-left text-xs font-semibold text-slate-600">
               <tr>
-                <th className="w-14 px-4 py-3">No</th>
+                <th className="w-12 px-4 py-3">No</th>
                 <th className="px-4 py-3">
-                  <SortButton label="Tiket" field="judul" sortField={sortField} sortDir={sortDir} onClick={toggleSort} />
+                  <SortButton
+                    label="Tiket"
+                    active={sortField === "judul"}
+                    dir={sortDir}
+                    onClick={() => handleSort("judul")}
+                  />
                 </th>
                 <th className="px-4 py-3">
-                  <SortButton label="Urgency" field="urgency" sortField={sortField} sortDir={sortDir} onClick={toggleSort} />
+                  <SortButton
+                    label="Urgency"
+                    active={sortField === "urgency"}
+                    dir={sortDir}
+                    onClick={() => handleSort("urgency")}
+                  />
                 </th>
                 <th className="px-4 py-3">
-                  <SortButton label="Status" field="status" sortField={sortField} sortDir={sortDir} onClick={toggleSort} />
+                  <SortButton
+                    label="Status"
+                    active={sortField === "status"}
+                    dir={sortDir}
+                    onClick={() => handleSort("status")}
+                  />
                 </th>
-                <th className="px-4 py-3">Pelapor / Terkendala</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th className="px-4 py-3">
+                  <SortButton
+                    label="Pelapor / Terkendala"
+                    active={sortField === "pelapor"}
+                    dir={sortDir}
+                    onClick={() => handleSort("pelapor")}
+                  />
+                </th>
+                <th className="px-4 py-3">
+                  <SortButton
+                    label="Teknisi & Lokasi"
+                    active={sortField === "teknisi"}
+                    dir={sortDir}
+                    onClick={() => handleSort("teknisi")}
+                  />
+                </th>
+                <th className="w-28 px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
-              {paged.length === 0 ? (
+              {paginatedTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
-                    Tidak ada tiket yang cocok.
+                  <td
+                    colSpan={7}
+                    className="px-4 py-12 text-center text-sm text-slate-400"
+                  >
+                    Tidak ada tiket yang sesuai dengan filter atau pencarian.
                   </td>
                 </tr>
               ) : (
-                paged.map((ticket, index) => (
+                paginatedTickets.map((ticket, index) => (
                   <BarisTiket
                     key={ticket.id}
                     ticket={ticket}
@@ -225,53 +751,120 @@ export function TabelTiket({
                     branches={branches}
                     devices={devices}
                     users={users}
+                    autoEditId={autoEditId}
+                    detailQuery={detailQuery}
                   />
                 ))
               )}
             </tbody>
           </table>
         </div>
-
-        <PaginationBar
-          page={safePage}
-          totalPages={totalPages}
-          totalItems={filtered.length}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={(size) => {
-            setPageSize(size);
-            setPage(1);
-          }}
-        />
       </div>
+
+      <PaginationBar
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+        pageSizeOptions={[10, 25, 50, 100]}
+      />
     </div>
+  );
+}
+
+function SlicerSearchInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="relative mb-2">
+      <Search className="pointer-events-none absolute top-1/2 left-2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-md border border-slate-200 bg-white py-1 pr-6 pl-6 text-[11px] text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Hapus pencarian"
+          className="absolute top-1/2 right-1.5 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SlicerButton({
+  label,
+  active,
+  compact = false,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  compact?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      className={
+        "flex w-full items-center justify-between gap-1 rounded-lg border text-left font-medium transition cursor-pointer " +
+        (compact ? "px-2 py-1.5 text-[11px] " : "px-2.5 py-1.5 text-xs ") +
+        (active
+          ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+          : "border-slate-200/80 bg-slate-50/70 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-700")
+      }
+    >
+      <span className="truncate">{label}</span>
+      {active && <Check className="h-3 w-3 shrink-0" />}
+    </button>
   );
 }
 
 function SortButton({
   label,
-  field,
-  sortField,
-  sortDir,
+  active,
+  dir,
   onClick,
 }: {
   label: string;
-  field: SortField;
-  sortField: SortField;
-  sortDir: SortDir;
-  onClick: (f: SortField) => void;
+  active: boolean;
+  dir: SortDir;
+  onClick: () => void;
 }) {
-  const active = sortField === field;
   return (
     <button
       type="button"
-      onClick={() => onClick(field)}
-      className="inline-flex items-center gap-1 hover:text-slate-800"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 text-left font-semibold text-slate-600 hover:text-indigo-600 cursor-pointer"
     >
-      {label}{" "}
-      <span className={active ? "text-indigo-600" : "text-slate-300"}>
-        {active ? (sortDir === "asc" ? "↑" : "↓") : "↕"}
-      </span>
+      <span>{label}</span>
+      {!active ? (
+        <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
+      ) : dir === "asc" ? (
+        <ArrowUp className="h-3.5 w-3.5 text-indigo-600" />
+      ) : (
+        <ArrowDown className="h-3.5 w-3.5 text-indigo-600" />
+      )}
     </button>
   );
 }

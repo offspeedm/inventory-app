@@ -65,6 +65,7 @@ export function BarisTiket({
   devices,
   users,
   autoEditId,
+  detailQuery = "",
 }: {
   ticket: TicketRow;
   index: number;
@@ -73,13 +74,14 @@ export function BarisTiket({
   devices: DeviceOpt[];
   users: UserOpt[];
   autoEditId?: number | null;
+  detailQuery?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [userTerkendalaId, setUserTerkendalaId] = useState(
-    ticket.userTerkendalaId ? String(ticket.userTerkendalaId) : ""
+    ticket.userTerkendalaId ? String(ticket.userTerkendalaId) : "",
   );
   const [companyId, setCompanyId] = useState(
-    ticket.companyId ? String(ticket.companyId) : ""
+    ticket.companyId ? String(ticket.companyId) : "",
   );
   const [divisi, setDivisi] = useState(ticket.divisi ?? "");
 
@@ -108,12 +110,29 @@ export function BarisTiket({
     }
   }
 
+  const detailHref = `/troubleshooting/${ticket.id}${detailQuery}`;
+
+  function simpanPosisiScroll() {
+    const main = document.querySelector("main");
+    sessionStorage.setItem(
+      "troubleshooting:scroll",
+      JSON.stringify({
+        y: main ? main.scrollTop : window.scrollY,
+        search: window.location.search,
+      }),
+    );
+  }
+
   return (
     <tr className="border-t border-slate-100 hover:bg-slate-50/60 transition-colors">
       <td className="px-4 py-3 text-slate-500">{index + 1}</td>
 
       <td className="px-4 py-3">
-        <Link href={`/troubleshooting/${ticket.id}`} className="group inline-flex items-start gap-3">
+        <Link
+          href={detailHref}
+          onClick={simpanPosisiScroll}
+          className="group inline-flex items-start gap-3"
+        >
           <div className="shrink-0 w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
             <Wrench className="w-5 h-5" />
           </div>
@@ -127,7 +146,9 @@ export function BarisTiket({
               )}
             </p>
             {ticket.noTiket && (
-              <p className="text-[11px] font-mono text-indigo-500">{ticket.noTiket}</p>
+              <p className="text-[11px] font-mono text-indigo-500">
+                {ticket.noTiket}
+              </p>
             )}
             <p className="text-xs text-slate-400 truncate">
               {ticket.device?.nama ? `🖥️ ${ticket.device.nama}` : "—"}
@@ -138,13 +159,23 @@ export function BarisTiket({
       </td>
 
       <td className="px-4 py-3">
-        <span className={"inline-block rounded-full px-2 py-0.5 text-xs font-medium " + urgencyColor(ticket.prioritas)}>
+        <span
+          className={
+            "inline-block rounded-full px-2 py-0.5 text-xs font-medium " +
+            urgencyColor(ticket.prioritas)
+          }
+        >
           {ticket.prioritas}
         </span>
       </td>
 
       <td className="px-4 py-3">
-        <span className={"inline-block rounded-full px-2 py-0.5 text-xs font-medium " + statusColor(ticket.status)}>
+        <span
+          className={
+            "inline-block rounded-full px-2 py-0.5 text-xs font-medium " +
+            statusColor(ticket.status)
+          }
+        >
           {ticket.status}
         </span>
       </td>
@@ -152,15 +183,20 @@ export function BarisTiket({
       <td className="px-4 py-3 text-slate-600">
         {ticket.userTerkendala?.nama ?? "-"}
         {ticket.user && ticket.user.nama !== ticket.userTerkendala?.nama && (
-          <span className="block text-xs text-slate-400">Lapor: {ticket.user.nama}</span>
+          <span className="block text-xs text-slate-400">
+            Lapor: {ticket.user.nama}
+          </span>
         )}
-        {ticket.divisi && <span className="block text-xs text-slate-400">{ticket.divisi}</span>}
+        {ticket.divisi && (
+          <span className="block text-xs text-slate-400">{ticket.divisi}</span>
+        )}
       </td>
 
       <td className="px-4 py-3">
         <div className="flex gap-1 justify-end">
           <Link
-            href={`/troubleshooting/${ticket.id}`}
+            href={detailHref}
+            onClick={simpanPosisiScroll}
             title="Lihat detail"
             aria-label="Detail"
             className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"
@@ -201,9 +237,13 @@ export function BarisTiket({
                     <Pencil className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-base font-semibold text-slate-800 leading-tight">Edit Tiket</h2>
+                    <h2 className="text-base font-semibold text-slate-800 leading-tight">
+                      Edit Tiket
+                    </h2>
                     <p className="text-xs text-slate-400">
-                      {ticket.noTiket && <span className="font-mono">{ticket.noTiket}</span>}
+                      {ticket.noTiket && (
+                        <span className="font-mono">{ticket.noTiket}</span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -226,14 +266,27 @@ export function BarisTiket({
                 <input type="hidden" name="id" value={ticket.id} />
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Judul</label>
-                  <input name="judul" defaultValue={ticket.judul} required className={inputClass} />
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Judul
+                  </label>
+                  <input
+                    name="judul"
+                    defaultValue={ticket.judul}
+                    required
+                    className={inputClass}
+                  />
                 </div>
 
                 <div className="grid sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Kategori</label>
-                    <select name="kategori" defaultValue={ticket.kategori ?? ""} className={inputClass}>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Kategori
+                    </label>
+                    <select
+                      name="kategori"
+                      defaultValue={ticket.kategori ?? ""}
+                      className={inputClass}
+                    >
                       <option value="">Pilih…</option>
                       {KATEGORI_MASALAH.map((k) => (
                         <option key={k} value={k}>
@@ -243,8 +296,14 @@ export function BarisTiket({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Urgency</label>
-                    <select name="urgency" defaultValue={ticket.prioritas} className={inputClass}>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Urgency
+                    </label>
+                    <select
+                      name="urgency"
+                      defaultValue={ticket.prioritas}
+                      className={inputClass}
+                    >
                       {URGENCY_OPTIONS.map((u) => (
                         <option key={u} value={u}>
                           {u}
@@ -253,8 +312,14 @@ export function BarisTiket({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Status</label>
-                    <select name="status" defaultValue={ticket.status} className={inputClass}>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Status
+                    </label>
+                    <select
+                      name="status"
+                      defaultValue={ticket.status}
+                      className={inputClass}
+                    >
                       {STATUS_OPTIONS.map((s) => (
                         <option key={s} value={s}>
                           {s}
@@ -265,7 +330,9 @@ export function BarisTiket({
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Waktu Laporan</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Waktu Laporan
+                  </label>
                   <input
                     name="waktu_lapor"
                     type="datetime-local"
@@ -276,8 +343,14 @@ export function BarisTiket({
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Pelapor</label>
-                    <select name="user_id" defaultValue={ticket.userId ?? ""} className={inputClass}>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Pelapor
+                    </label>
+                    <select
+                      name="user_id"
+                      defaultValue={ticket.userId ?? ""}
+                      className={inputClass}
+                    >
                       <option value="">Pilih…</option>
                       {users.map((u) => (
                         <option key={u.id} value={u.id}>
@@ -287,11 +360,15 @@ export function BarisTiket({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">User Terkendala</label>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      User Terkendala
+                    </label>
                     <select
                       name="user_terkendala_id"
                       value={userTerkendalaId}
-                      onChange={(e) => handleUserTerkendalaChange(e.target.value)}
+                      onChange={(e) =>
+                        handleUserTerkendalaChange(e.target.value)
+                      }
                       className={inputClass}
                     >
                       <option value="">Pilih…</option>
@@ -305,8 +382,14 @@ export function BarisTiket({
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Perangkat Terkendala</label>
-                  <select name="device_id" defaultValue={ticket.deviceId ?? ""} className={inputClass}>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Perangkat Terkendala
+                  </label>
+                  <select
+                    name="device_id"
+                    defaultValue={ticket.deviceId ?? ""}
+                    className={inputClass}
+                  >
                     <option value="">Tidak ada</option>
                     {filteredDevices.map((dv) => (
                       <option key={dv.id} value={dv.id}>
@@ -318,7 +401,9 @@ export function BarisTiket({
 
                 <div className="grid sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Divisi</label>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Divisi
+                    </label>
                     <input
                       name="divisi"
                       value={divisi}
@@ -327,7 +412,9 @@ export function BarisTiket({
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Perusahaan</label>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Perusahaan
+                    </label>
                     <select
                       name="company_id"
                       value={companyId}
@@ -343,14 +430,18 @@ export function BarisTiket({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Cabang</label>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Cabang
+                    </label>
                     <select
                       name="branch_id"
                       defaultValue={ticket.branchId ?? ""}
                       disabled={!companyId}
                       className={inputClass + " disabled:bg-slate-100"}
                     >
-                      <option value="">{companyId ? "Pilih…" : "Pilih PT dulu"}</option>
+                      <option value="">
+                        {companyId ? "Pilih…" : "Pilih PT dulu"}
+                      </option>
                       {filteredBranches.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.nama}
@@ -361,7 +452,9 @@ export function BarisTiket({
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Kendala</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Kendala
+                  </label>
                   <textarea
                     name="kendala"
                     rows={3}
@@ -372,8 +465,14 @@ export function BarisTiket({
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Teknisi</label>
-                    <select name="teknisi_id" defaultValue={ticket.teknisiId ?? ""} className={inputClass}>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Teknisi
+                    </label>
+                    <select
+                      name="teknisi_id"
+                      defaultValue={ticket.teknisiId ?? ""}
+                      className={inputClass}
+                    >
                       <option value="">Belum ditugaskan</option>
                       {users.map((u) => (
                         <option key={u.id} value={u.id}>
@@ -383,13 +482,21 @@ export function BarisTiket({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Diagnosa</label>
-                    <input name="diagnosa" defaultValue={ticket.diagnosa ?? ""} className={inputClass} />
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Diagnosa
+                    </label>
+                    <input
+                      name="diagnosa"
+                      defaultValue={ticket.diagnosa ?? ""}
+                      className={inputClass}
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Solusi</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Solusi
+                  </label>
                   <textarea
                     name="solusi"
                     rows={2}
@@ -398,7 +505,9 @@ export function BarisTiket({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Catatan Teknisi</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Catatan Teknisi
+                  </label>
                   <textarea
                     name="catatan_teknisi"
                     rows={2}

@@ -113,6 +113,16 @@ export function BarisUser({
   const nomorUrut = nomor ?? (typeof index === "number" ? index + 1 : "-");
   const detailHref = `/users/${user.id}${detailQuery}`;
 
+  function simpanPosisiScroll() {
+    const main = document.querySelector("main");
+    sessionStorage.setItem(
+      "users:scroll",
+      JSON.stringify({
+        y: main ? main.scrollTop : window.scrollY,
+        search: window.location.search,
+      }),
+    );
+  }
   const divisiOptions = useMemo(() => {
     const set = new Set(DIVISI_LIST);
     if (user.divisi?.trim()) set.add(user.divisi.trim());
@@ -181,7 +191,11 @@ export function BarisUser({
 
         {/* 2. Nama / Kontak */}
         <td className="px-4 py-3">
-          <Link href={detailHref} className="group flex items-center gap-3">
+          <Link
+            href={detailHref}
+            onClick={simpanPosisiScroll}
+            className="group flex items-center gap-3"
+          >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
               {getInisial(user.nama)}
             </div>

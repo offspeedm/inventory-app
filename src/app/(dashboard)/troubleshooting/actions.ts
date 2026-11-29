@@ -10,9 +10,11 @@ function toNullableInt(value: FormDataEntryValue | null): number | null {
   return value && !Number.isNaN(n) && n > 0 ? n : null;
 }
 
-function toNullableDateTime(value: FormDataEntryValue | null): Date | null {
-  const v = value as string;
-  return v ? new Date(v) : null;
+function toNullableDate(value: FormDataEntryValue | null): Date | null {
+  const v = (value as string)?.trim();
+  if (!v) return null;
+  // Tambahkan T00:00:00 untuk format "YYYY-MM-DD" agar dibaca sebagai waktu lokal, bukan UTC
+  return v.includes("T") ? new Date(v) : new Date(`${v}T00:00:00`);
 }
 
 function bacaForm(formData: FormData) {
@@ -40,7 +42,7 @@ export async function tambahTiket(formData: FormData) {
   const d = bacaForm(formData);
   const noTiket = await generateNoTiket();
 
-  const waktuLapor = toNullableDateTime(formData.get("waktu_lapor"));
+  const waktuLapor = toNullableDate(formData.get("waktu_lapor"));
   const tglSelesai = d.status === "Selesai" ? new Date() : null;
 
   const ticket = await prisma.ticket.create({
@@ -67,7 +69,7 @@ export async function updateTiket(formData: FormData) {
   const lama = await prisma.ticket.findUnique({ where: { id } });
   if (!lama) return;
 
-  const waktuLapor = toNullableDateTime(formData.get("waktu_lapor"));
+  const waktuLapor = toNullableDate(formData.get("waktu_lapor"));
   const tglSelesai =
     d.status === "Selesai" ? lama.tglSelesai ?? new Date() : null;
 

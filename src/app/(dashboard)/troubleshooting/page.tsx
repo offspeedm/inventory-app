@@ -15,7 +15,14 @@ export default async function TroubleshootingPage() {
       orderBy: { nama: "asc" },
     }),
     prisma.device.findMany({
-      select: { id: true, nama: true, userId: true },
+      select: {
+        id: true,
+        nama: true,
+        userId: true,
+        kodeInventaris: true,
+        merk: true,
+        tipe: true,
+      },
       orderBy: { nama: "asc" },
     }),
     prisma.user.findMany({
@@ -52,31 +59,39 @@ export default async function TroubleshootingPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500 to-orange-600 text-white shadow-sm">
-          <Wrench className="w-6 h-6" />
+      {/* Header halaman (sejajar dengan menu User) */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-orange-600 text-white shadow-sm">
+            <Wrench className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">
+              Troubleshooting
+            </h1>
+            <p className="text-sm text-slate-500">
+              Total:{" "}
+              <span className="font-semibold text-slate-700">
+                {ticketsFlat.length}
+              </span>{" "}
+              tiket ·{" "}
+              <span className="font-medium text-amber-600">
+                {tiketAktif} aktif
+              </span>
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Troubleshooting</h1>
-          <p className="text-slate-500 text-sm">
-            Total: {ticketsFlat.length} tiket ·{" "}
-            <span className="text-amber-600 font-medium">
-              {tiketAktif} aktif
-            </span>
-          </p>
-        </div>
+
+        <FormTiket
+          companies={companies}
+          branches={branches}
+          devices={devices}
+          users={users}
+        />
       </div>
 
-      <FormTiket
-        companies={companies}
-        branches={branches}
-        devices={devices}
-        users={users}
-      />
-
-      <Suspense
-        fallback={<p className="text-sm text-slate-400">Memuat data…</p>}
-      >
+      {/* Filter Slicer, Search, & Tabel Tiket */}
+      <Suspense fallback={null}>
         <TabelTiket
           tickets={ticketsFlat}
           companies={companies}

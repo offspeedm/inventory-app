@@ -1,9 +1,22 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Plus, X, Wrench, Upload, FileText, Image as ImageIcon, Sparkles } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import {
+  Plus,
+  X,
+  Wrench,
+  Upload,
+  FileText,
+  Image as ImageIcon,
+  Sparkles,
+} from "lucide-react";
 import { tambahTiket } from "./actions";
-import { KATEGORI_MASALAH, URGENCY_OPTIONS, STATUS_OPTIONS } from "@/config/ticket-fields";
+import {
+  KATEGORI_MASALAH,
+  URGENCY_OPTIONS,
+  STATUS_OPTIONS,
+} from "@/config/ticket-fields";
+import { SearchableSelect } from "@/components/searchable-select";
 
 type Company = { id: number; nama: string };
 type Branch = { id: number; nama: string; companyId: number | null };
@@ -15,7 +28,14 @@ type UserOpt = {
   branchId: number | null;
   status: string;
 };
-type DeviceOpt = { id: number; nama: string; userId: number | null };
+type DeviceOpt = {
+  id: number;
+  nama: string;
+  userId: number | null;
+  kodeInventaris?: string | null;
+  merk?: string | null;
+  tipe?: string | null;
+};
 
 export function FormTiket({
   companies,
@@ -33,31 +53,104 @@ export function FormTiket({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [kategori, setKategori] = useState("");
+  const [urgency, setUrgency] = useState("Mengganggu pekerjaan");
+  const [status, setStatus] = useState("Baru");
+  const [userId, setUserId] = useState("");
   const [userTerkendalaId, setUserTerkendalaId] = useState("");
+  const [teknisiId, setTeknisiId] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [deviceId, setDeviceId] = useState("");
   const [divisi, setDivisi] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
-  const filteredBranches = companyId
-    ? branches.filter((b) => b.companyId === Number(companyId))
-    : [];
+  const filteredBranches = useMemo(
+    () =>
+      companyId
+        ? branches.filter((b) => b.companyId === Number(companyId))
+        : [],
+    [branches, companyId],
+  );
 
-  const filteredDevices = userTerkendalaId
-    ? devices.filter((dv) => dv.userId === Number(userTerkendalaId))
-    : devices;
+  const filteredDevices = useMemo(
+    () =>
+      userTerkendalaId
+        ? devices.filter((dv) => dv.userId === Number(userTerkendalaId))
+        : devices,
+    [devices, userTerkendalaId],
+  );
 
   // Pelapor dan User Terkendala hanya menampilkan user aktif.
-  const activeUsers = users.filter(
-    (user) => user.status.trim().toLowerCase() === "aktif",
+  const activeUsers = useMemo(
+    () => users.filter((user) => user.status.trim().toLowerCase() === "aktif"),
+    [users],
   );
 
   // Teknisi harus user aktif sekaligus berasal dari divisi IT-CI-BD.
-  // Normalisasi mencegah perbedaan kapitalisasi dan spasi menghilangkan
-  // user yang sebenarnya valid dari daftar teknisi.
-  const teknisiUsers = activeUsers.filter(
-    (user) => (user.divisi ?? "").trim().toUpperCase() === "IT-CI-BD",
+  const teknisiUsers = useMemo(
+    () =>
+      activeUsers.filter(
+        (user) => (user.divisi ?? "").trim().toUpperCase() === "IT-CI-BD",
+      ),
+    [activeUsers],
+  );
+
+  const kategoriOptions = useMemo(
+    () => KATEGORI_MASALAH.map((k) => ({ value: k, label: k })),
+    [],
+  );
+
+  const urgencyOptions = useMemo(
+    () => URGENCY_OPTIONS.map((u) => ({ value: u, label: u })),
+    [],
+  );
+
+  const statusOptions = useMemo(
+    () => STATUS_OPTIONS.map((s) => ({ value: s, label: s })),
+    [],
+  );
+
+  const activeUserOptions = useMemo(
+    () =>
+      activeUsers.map((u) => ({
+        value: String(u.id),
+        label: u.nama,
+        sublabel: u.divisi ?? undefined,
+      })),
+    [activeUsers],
+  );
+
+  const teknisiOptions = useMemo(
+    () =>
+      teknisiUsers.map((u) => ({
+        value: String(u.id),
+        label: u.nama,
+        sublabel: u.divisi ?? undefined,
+      })),
+    [teknisiUsers],
+  );
+
+  const deviceOptions = useMemo(
+    () =>
+      filteredDevices.map((dv) => ({
+        value: String(dv.id),
+        label: dv.nama,
+        sublabel:
+          [dv.kodeInventaris, dv.merk, dv.tipe].filter(Boolean).join(" · ") ||
+          undefined,
+      })),
+    [filteredDevices],
+  );
+
+  const companyOptions = useMemo(
+    () => companies.map((c) => ({ value: String(c.id), label: c.nama })),
+    [companies],
+  );
+
+  const branchOptions = useMemo(
+    () => filteredBranches.map((b) => ({ value: String(b.id), label: b.nama })),
+    [filteredBranches],
   );
 
   const inputClass =
@@ -67,9 +160,7 @@ export function FormTiket({
     setUserTerkendalaId(value);
     setDeviceId("");
 
-    const userTerpilih = activeUsers.find(
-      (user) => String(user.id) === value,
-    );
+    const userTerpilih = activeUsers.find((user) => String(user.id) === value);
 
     if (!userTerpilih) {
       setDivisi("");
@@ -79,12 +170,22 @@ export function FormTiket({
     }
 
     setDivisi(userTerpilih.divisi ?? "");
-    setCompanyId(
-      userTerpilih.companyId ? String(userTerpilih.companyId) : "",
+    setCompanyId(userTerpilih.companyId ? String(userTerpilih.companyId) : "");
+    setBranchId(userTerpilih.branchId ? String(userTerpilih.branchId) : "");
+  }
+
+  function handleCompanyChange(nextCompanyId: string) {
+    setCompanyId(nextCompanyId);
+    if (!nextCompanyId) {
+      setBranchId("");
+      return;
+    }
+    const stillValid = branches.some(
+      (b) => b.id === Number(branchId) && b.companyId === Number(nextCompanyId),
     );
-    setBranchId(
-      userTerpilih.branchId ? String(userTerpilih.branchId) : "",
-    );
+    if (!stillValid) {
+      setBranchId("");
+    }
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -101,7 +202,12 @@ export function FormTiket({
 
   function resetSemua() {
     formRef.current?.reset();
+    setKategori("");
+    setUrgency("Mengganggu pekerjaan");
+    setStatus("Baru");
+    setUserId("");
     setUserTerkendalaId("");
+    setTeknisiId("");
     setCompanyId("");
     setBranchId("");
     setDeviceId("");
@@ -111,22 +217,24 @@ export function FormTiket({
 
   return (
     <>
-      <div className="flex justify-end mb-4">
-        <button
-          onClick={() => setOpen(true)}
-          className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all duration-200 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
-        >
-          <span className="flex items-center justify-center rounded-full bg-white/20 p-0.5 transition-transform duration-200 group-hover:rotate-90">
-            <Plus className="w-4 h-4" />
-          </span>
-          Tambah Tiket
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all duration-200 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 cursor-pointer"
+      >
+        <span className="flex items-center justify-center rounded-full bg-white/20 p-0.5 transition-transform duration-200 group-hover:rotate-90">
+          <Plus className="w-4 h-4" />
+        </span>
+        Tambah Tiket
+      </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              resetSemua();
+            }}
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200"
           />
 
@@ -140,11 +248,17 @@ export function FormTiket({
                   <h2 className="text-base font-semibold text-slate-800 leading-tight">
                     Tambah Tiket Troubleshooting
                   </h2>
-                  <p className="text-xs text-slate-400">Catat kendala perangkat/user</p>
+                  <p className="text-xs text-slate-400">
+                    Catat kendala perangkat/user
+                  </p>
                 </div>
               </div>
               <button
-                onClick={() => setOpen(false)}
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  resetSemua();
+                }}
                 aria-label="Tutup"
                 className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
               >
@@ -166,46 +280,63 @@ export function FormTiket({
               <div className="flex items-start gap-2 bg-indigo-50 text-indigo-700 rounded-lg px-3 py-2 text-xs">
                 <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
-                  No. tiket akan dibuat otomatis, format: <strong>TKT-TANGGAL-URUT</strong>
+                  No. tiket akan dibuat otomatis, format:{" "}
+                  <strong>TKT-TANGGAL-URUT</strong>
                 </span>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Judul</label>
-                <input name="judul" placeholder="mis. Laptop tidak bisa menyala" required className={inputClass} />
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Judul
+                </label>
+                <input
+                  name="judul"
+                  placeholder="mis. Laptop tidak bisa menyala"
+                  required
+                  className={inputClass}
+                />
               </div>
 
               <div className="grid sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Kategori</label>
-                  <select name="kategori" defaultValue="" className={inputClass}>
-                    <option value="">Pilih kategori…</option>
-                    {KATEGORI_MASALAH.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Kategori
+                  </label>
+                  <SearchableSelect
+                    name="kategori"
+                    value={kategori}
+                    onChange={setKategori}
+                    options={kategoriOptions}
+                    placeholder="Ketik atau pilih kategori…"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Urgency</label>
-                  <select name="urgency" defaultValue="Mengganggu pekerjaan" className={inputClass}>
-                    {URGENCY_OPTIONS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Urgency
+                  </label>
+                  <SearchableSelect
+                    name="urgency"
+                    value={urgency}
+                    onChange={(val) =>
+                      setUrgency(val || "Mengganggu pekerjaan")
+                    }
+                    options={urgencyOptions}
+                    allowClear={false}
+                    placeholder="Pilih urgency…"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Status</label>
-                  <select name="status" defaultValue="Baru" className={inputClass}>
-                    {STATUS_OPTIONS.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Status
+                  </label>
+                  <SearchableSelect
+                    name="status"
+                    value={status}
+                    onChange={(val) => setStatus(val || "Baru")}
+                    options={statusOptions}
+                    allowClear={false}
+                    placeholder="Pilih status…"
+                  />
                 </div>
               </div>
 
@@ -216,38 +347,33 @@ export function FormTiket({
                     (kosongkan untuk waktu sekarang)
                   </span>
                 </label>
-                <input name="waktu_lapor" type="datetime-local" className={inputClass} />
+                <input name="waktu_lapor" type="date" className={inputClass} />
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Pelapor</label>
-                  <select name="user_id" defaultValue="" className={inputClass}>
-                    <option value="">Pilih pelapor…</option>
-                    {activeUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Pelapor
+                  </label>
+                  <SearchableSelect
+                    name="user_id"
+                    value={userId}
+                    onChange={setUserId}
+                    options={activeUserOptions}
+                    placeholder="Ketik nama pelapor…"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
                     User Terkendala
                   </label>
-                  <select
+                  <SearchableSelect
                     name="user_terkendala_id"
                     value={userTerkendalaId}
-                    onChange={(e) => handleUserTerkendalaChange(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">Pilih user…</option>
-                    {activeUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handleUserTerkendalaChange}
+                    options={activeUserOptions}
+                    placeholder="Ketik nama user…"
+                  />
                 </div>
               </div>
 
@@ -256,21 +382,17 @@ export function FormTiket({
                   Perangkat Terkendala{" "}
                   <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
-                <select
+                <SearchableSelect
                   name="device_id"
                   value={deviceId}
-                  onChange={(e) => setDeviceId(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">
-                    {userTerkendalaId ? "Pilih perangkat user ini…" : "Pilih perangkat…"}
-                  </option>
-                  {filteredDevices.map((dv) => (
-                    <option key={dv.id} value={dv.id}>
-                      {dv.nama}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setDeviceId}
+                  options={deviceOptions}
+                  placeholder={
+                    userTerkendalaId
+                      ? "Ketik perangkat user ini…"
+                      : "Ketik nama atau kode perangkat…"
+                  }
+                />
                 {userTerkendalaId && filteredDevices.length === 0 && (
                   <p className="text-xs text-amber-600 mt-1">
                     User ini belum memiliki perangkat terdaftar.
@@ -280,7 +402,9 @@ export function FormTiket({
 
               <div className="grid sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Divisi</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Divisi
+                  </label>
                   <input
                     name="divisi"
                     value={divisi}
@@ -290,45 +414,36 @@ export function FormTiket({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Perusahaan</label>
-                  <select
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Perusahaan
+                  </label>
+                  <SearchableSelect
                     name="company_id"
                     value={companyId}
-                    onChange={(e) => {
-                      setCompanyId(e.target.value);
-                      setBranchId("");
-                    }}
-                    className={inputClass}
-                  >
-                    <option value="">Pilih…</option>
-                    {companies.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nama}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handleCompanyChange}
+                    options={companyOptions}
+                    placeholder="Ketik perusahaan…"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Cabang</label>
-                  <select
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Cabang
+                  </label>
+                  <SearchableSelect
                     name="branch_id"
                     value={branchId}
-                    onChange={(e) => setBranchId(e.target.value)}
+                    onChange={setBranchId}
+                    options={branchOptions}
                     disabled={!companyId}
-                    className={inputClass + " disabled:bg-slate-100"}
-                  >
-                    <option value="">{companyId ? "Pilih…" : "Pilih PT dulu"}</option>
-                    {filteredBranches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.nama}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={companyId ? "Ketik cabang…" : "Pilih PT dulu"}
+                  />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Kendala</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Kendala
+                </label>
                 <textarea
                   name="kendala"
                   rows={3}
@@ -340,16 +455,18 @@ export function FormTiket({
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Teknisi <span className="text-slate-400 font-normal">(opsional)</span>
+                    Teknisi{" "}
+                    <span className="text-slate-400 font-normal">
+                      (opsional)
+                    </span>
                   </label>
-                  <select name="teknisi_id" defaultValue="" className={inputClass}>
-                    <option value="">Belum ditugaskan</option>
-                    {teknisiUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nama}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    name="teknisi_id"
+                    value={teknisiId}
+                    onChange={setTeknisiId}
+                    options={teknisiOptions}
+                    placeholder="Ketik nama teknisi…"
+                  />
                   {teknisiUsers.length === 0 && (
                     <p className="mt-1 text-xs text-amber-600">
                       Belum ada user dengan divisi IT-CI-BD.
@@ -358,21 +475,35 @@ export function FormTiket({
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Diagnosa <span className="text-slate-400 font-normal">(opsional)</span>
+                    Diagnosa{" "}
+                    <span className="text-slate-400 font-normal">
+                      (opsional)
+                    </span>
                   </label>
-                  <input name="diagnosa" placeholder="Hasil pemeriksaan teknisi" className={inputClass} />
+                  <input
+                    name="diagnosa"
+                    placeholder="Hasil pemeriksaan teknisi"
+                    className={inputClass}
+                  />
                 </div>
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Solusi <span className="text-slate-400 font-normal">(opsional)</span>
+                  Solusi{" "}
+                  <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
-                <textarea name="solusi" rows={2} placeholder="Solusi yang diberikan…" className={inputClass + " resize-y"} />
+                <textarea
+                  name="solusi"
+                  rows={2}
+                  placeholder="Solusi yang diberikan…"
+                  className={inputClass + " resize-y"}
+                />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Catatan Teknisi <span className="text-slate-400 font-normal">(opsional)</span>
+                  Catatan Teknisi{" "}
+                  <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
                 <textarea
                   name="catatan_teknisi"
@@ -385,7 +516,9 @@ export function FormTiket({
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
                   Foto & Lampiran{" "}
-                  <span className="text-slate-400 font-normal">(opsional, bisa lebih dari satu)</span>
+                  <span className="text-slate-400 font-normal">
+                    (opsional, bisa lebih dari satu)
+                  </span>
                 </label>
                 <label className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-slate-300 rounded-xl py-5 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 transition-colors">
                   <Upload className="w-5 h-5 text-slate-400" />
@@ -406,7 +539,10 @@ export function FormTiket({
                 {selectedFiles.length > 0 && (
                   <div className="grid gap-2 mt-2">
                     {selectedFiles.map((f, i) => (
-                      <div key={i} className="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-2 text-sm">
+                      <div
+                        key={i}
+                        className="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-2 text-sm"
+                      >
                         <span className="flex items-center gap-2 truncate">
                           {f.type.startsWith("image/") ? (
                             <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
