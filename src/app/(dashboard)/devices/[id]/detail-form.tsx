@@ -44,6 +44,15 @@ function toDateInputValue(value: Date | string | null): string {
   return new Date(value).toISOString().slice(0, 10);
 }
 
+function formatDateReadOnly(value: Date | string | null): string {
+  if (!value) return "-";
+  return new Date(value).toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function statusColor(status: string): string {
   switch (status) {
     case "Aktif":
@@ -67,6 +76,7 @@ const fieldLabel = "mb-0.5 block text-[11px] font-medium text-slate-400";
 const fieldInput =
   "w-full border-0 border-b border-dashed border-slate-200 bg-transparent p-0 pb-0.5 text-sm font-medium text-slate-800 focus:border-solid focus:border-indigo-400 focus:outline-none focus:ring-0";
 const fieldTextarea = fieldInput + " resize-y";
+const readOnlyText = "text-sm font-medium text-slate-800";
 
 export function DetailFormDevice({
   device,
@@ -76,6 +86,7 @@ export function DetailFormDevice({
   users,
   usia,
   warnaUsia,
+  isAdmin = false,
 }: {
   device: DeviceData;
   deviceTypes: DeviceTypeOption[];
@@ -84,6 +95,7 @@ export function DetailFormDevice({
   users: Option[];
   usia: string;
   warnaUsia: string;
+  isAdmin?: boolean;
 }) {
   const [typeId, setTypeId] = useState(
     device.typeId ? String(device.typeId) : "",
@@ -106,6 +118,21 @@ export function DetailFormDevice({
   const dynamicFields = getFieldsForType(
     selectedTypeName,
     selectedType?.spesifikasi,
+  );
+
+  const userName = useMemo(
+    () => users.find((u) => String(u.id) === userId)?.nama ?? "-",
+    [users, userId],
+  );
+
+  const companyName = useMemo(
+    () => companies.find((c) => String(c.id) === companyId)?.nama ?? "-",
+    [companies, companyId],
+  );
+
+  const branchName = useMemo(
+    () => branches.find((b) => String(b.id) === branchId)?.nama ?? "-",
+    [branches, branchId],
   );
 
   const filteredBranches = useMemo(
@@ -161,6 +188,8 @@ export function DetailFormDevice({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!isAdmin) return;
+
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     await updateDevice(formData);
@@ -180,15 +209,25 @@ export function DetailFormDevice({
           <div className="min-w-0 flex-1">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 flex-1">
-                <div className={fieldWrap}>
-                  <label className={fieldLabel}>Nama Perangkat</label>
-                  <input
-                    name="nama"
-                    defaultValue={device.nama}
-                    required
-                    className={fieldInput + " text-lg font-bold"}
-                  />
-                </div>
+                {isAdmin ? (
+                  <div className={fieldWrap}>
+                    <label className={fieldLabel}>Nama Perangkat</label>
+                    <input
+                      name="nama"
+                      defaultValue={device.nama}
+                      required
+                      className={fieldInput + " text-lg font-bold"}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className={fieldLabel}>Nama Perangkat</label>
+                    <p className="text-lg font-bold text-slate-800">
+                      {device.nama}
+                    </p>
+                  </div>
+                )}
+
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span
                     className={
@@ -209,16 +248,18 @@ export function DetailFormDevice({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
-              >
-                <Check className="h-4 w-4" />
-                {saving ? "Menyimpan..." : "Simpan Perubahan"}
-              </button>
+              {isAdmin && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
+                >
+                  <Check className="h-4 w-4" />
+                  {saving ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              )}
             </div>
-            {savedTick > 0 && !saving && (
+            {isAdmin && savedTick > 0 && !saving && (
               <p className="mt-1 text-xs text-emerald-600">
                 Perubahan tersimpan.
               </p>
@@ -227,43 +268,59 @@ export function DetailFormDevice({
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Jenis</label>
-            <SearchableSelect
-              name="type_id"
-              value={typeId}
-              onChange={setTypeId}
-              options={typeOptions}
-              variant="underline"
-              placeholder="Pilih jenis…"
-            />
+            {isAdmin ? (
+              <SearchableSelect
+                name="type_id"
+                value={typeId}
+                onChange={setTypeId}
+                options={typeOptions}
+                variant="underline"
+                placeholder="Pilih jenis…"
+              />
+            ) : (
+              <p className={readOnlyText}>{selectedTypeName ?? "-"}</p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Merk</label>
-            <input
-              name="merk"
-              defaultValue={device.merk ?? ""}
-              placeholder="-"
-              className={fieldInput}
-            />
+            {isAdmin ? (
+              <input
+                name="merk"
+                defaultValue={device.merk ?? ""}
+                placeholder="-"
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>{device.merk || "-"}</p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Tipe/Model</label>
-            <input
-              name="tipe"
-              defaultValue={device.tipe ?? ""}
-              placeholder="-"
-              className={fieldInput}
-            />
+            {isAdmin ? (
+              <input
+                name="tipe"
+                defaultValue={device.tipe ?? ""}
+                placeholder="-"
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>{device.tipe || "-"}</p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>No. Seri</label>
-            <input
-              name="serial_number"
-              defaultValue={device.serialNumber ?? ""}
-              placeholder="-"
-              className={fieldInput}
-            />
+            {isAdmin ? (
+              <input
+                name="serial_number"
+                defaultValue={device.serialNumber ?? ""}
+                placeholder="-"
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>{device.serialNumber || "-"}</p>
+            )}
           </div>
         </div>
 
@@ -277,14 +334,18 @@ export function DetailFormDevice({
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {dynamicFields.map((field) => (
-                <div key={field} className={fieldWrap}>
+                <div key={field} className={isAdmin ? fieldWrap : ""}>
                   <label className={fieldLabel}>{field}</label>
-                  <input
-                    name={"attr_" + field}
-                    defaultValue={attrValue(field)}
-                    placeholder="-"
-                    className={fieldInput + " bg-white"}
-                  />
+                  {isAdmin ? (
+                    <input
+                      name={"attr_" + field}
+                      defaultValue={attrValue(field)}
+                      placeholder="-"
+                      className={fieldInput + " bg-white"}
+                    />
+                  ) : (
+                    <p className={readOnlyText}>{attrValue(field) || "-"}</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -292,86 +353,122 @@ export function DetailFormDevice({
         )}
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Status</label>
-            <SearchableSelect
-              name="status"
-              value={status}
-              onChange={(val) => setStatus(val || device.status)}
-              options={statusSelectOptions}
-              variant="underline"
-              allowClear={false}
-              placeholder="Pilih status…"
-            />
+            {isAdmin ? (
+              <SearchableSelect
+                name="status"
+                value={status}
+                onChange={(val) => setStatus(val || device.status)}
+                options={statusSelectOptions}
+                variant="underline"
+                allowClear={false}
+                placeholder="Pilih status…"
+              />
+            ) : (
+              <p className={readOnlyText}>{status}</p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Tgl Beli</label>
-            <input
-              name="tgl_beli"
-              type="date"
-              defaultValue={toDateInputValue(device.tglBeli)}
-              className={fieldInput}
-            />
+            {isAdmin ? (
+              <input
+                name="tgl_beli"
+                type="date"
+                defaultValue={toDateInputValue(device.tglBeli)}
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>
+                {formatDateReadOnly(device.tglBeli)}
+              </p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Harga Beli</label>
-            <input
-              name="harga_beli"
-              type="number"
-              min="0"
-              defaultValue={device.hargaBeli ?? ""}
-              placeholder="-"
-              className={fieldInput}
-            />
+            {isAdmin ? (
+              <input
+                name="harga_beli"
+                type="number"
+                min="0"
+                defaultValue={device.hargaBeli ?? ""}
+                placeholder="-"
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>
+                {device.hargaBeli !== null
+                  ? `Rp ${device.hargaBeli.toLocaleString("id-ID")}`
+                  : "-"}
+              </p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Pengguna</label>
-            <SearchableSelect
-              name="user_id"
-              value={userId}
-              onChange={setUserId}
-              options={userOptions}
-              variant="underline"
-              placeholder="Belum ada"
-            />
+            {isAdmin ? (
+              <SearchableSelect
+                name="user_id"
+                value={userId}
+                onChange={setUserId}
+                options={userOptions}
+                variant="underline"
+                placeholder="Belum ada"
+              />
+            ) : (
+              <p className={readOnlyText}>{userName}</p>
+            )}
           </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Perusahaan</label>
-            <SearchableSelect
-              name="company_id"
-              value={companyId}
-              onChange={handleCompanyChange}
-              options={companyOptions}
-              variant="underline"
-              placeholder="Belum ditempatkan"
-            />
+            {isAdmin ? (
+              <SearchableSelect
+                name="company_id"
+                value={companyId}
+                onChange={handleCompanyChange}
+                options={companyOptions}
+                variant="underline"
+                placeholder="Belum ditempatkan"
+              />
+            ) : (
+              <p className={readOnlyText}>{companyName}</p>
+            )}
           </div>
-          <div className={fieldWrap}>
+          <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Cabang</label>
-            <SearchableSelect
-              name="branch_id"
-              value={branchId}
-              onChange={setBranchId}
-              options={branchOptions}
-              disabled={!companyId}
-              variant="underline"
-              placeholder={companyId ? "Pilih cabang…" : "Pilih PT dulu"}
-            />
+            {isAdmin ? (
+              <SearchableSelect
+                name="branch_id"
+                value={branchId}
+                onChange={setBranchId}
+                options={branchOptions}
+                disabled={!companyId}
+                variant="underline"
+                placeholder={companyId ? "Pilih cabang…" : "Pilih PT dulu"}
+              />
+            ) : (
+              <p className={readOnlyText}>{branchName}</p>
+            )}
           </div>
         </div>
 
-        <div className={fieldWrap}>
+        <div className={isAdmin ? fieldWrap : ""}>
           <label className={fieldLabel}>Keterangan</label>
-          <textarea
-            name="keterangan"
-            rows={2}
-            defaultValue={device.keterangan ?? ""}
-            placeholder="-"
-            className={fieldTextarea}
-          />
+          {isAdmin ? (
+            <textarea
+              name="keterangan"
+              rows={2}
+              defaultValue={device.keterangan ?? ""}
+              placeholder="-"
+              className={fieldTextarea}
+            />
+          ) : (
+            <p className="whitespace-pre-line text-sm font-medium text-slate-800">
+              {device.keterangan || "-"}
+            </p>
+          )}
         </div>
       </form>
     </section>

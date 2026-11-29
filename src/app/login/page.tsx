@@ -1,5 +1,13 @@
+// src/app/login/page.tsx
 import { login } from "./actions";
 import { Boxes } from "lucide-react";
+
+const ERROR_MESSAGES: Record<string, string> = {
+  invalid: "Email atau password salah.",
+  inactive: "Akun Anda berstatus Non-Aktif. Hubungi Administrator.",
+  rate_limited:
+    "Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.",
+};
 
 export default async function LoginPage({
   searchParams,
@@ -7,11 +15,13 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const { error } = await searchParams;
+  const errorMessage = error
+    ? (ERROR_MESSAGES[error] ?? ERROR_MESSAGES.invalid)
+    : null;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 px-4">
       <div className="w-full max-w-sm">
-        {/* Logo */}
         <div className="flex flex-col items-center mb-6">
           <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-indigo-600 text-white mb-3">
             <Boxes className="w-8 h-8" />
@@ -22,11 +32,10 @@ export default async function LoginPage({
           </p>
         </div>
 
-        {/* Kartu login */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-          {error && (
+          {errorMessage && (
             <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
-              {error}
+              {errorMessage}
             </div>
           )}
 
@@ -39,6 +48,7 @@ export default async function LoginPage({
                 name="email"
                 type="email"
                 required
+                autoComplete="email"
                 placeholder="nama@perusahaan.com"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -52,6 +62,7 @@ export default async function LoginPage({
                 name="password"
                 type="password"
                 required
+                autoComplete="current-password"
                 placeholder="••••••••"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />

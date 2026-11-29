@@ -46,6 +46,7 @@ type TabelDeviceProps = {
   companies: { id: number; nama: string }[];
   branches: { id: number; nama: string; companyId: number | null }[];
   users: { id: number; nama: string }[];
+  isAdmin?: boolean;
 };
 
 type SortField = "nama" | "jenis" | "usia" | "status" | "penempatan";
@@ -83,6 +84,7 @@ export function TabelDevice({
   companies,
   branches,
   users,
+  isAdmin = false,
 }: TabelDeviceProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -184,6 +186,7 @@ export function TabelDevice({
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
   }, [buildQueryString, pathname, router, searchParams]);
+
   useEffect(() => {
     const raw = sessionStorage.getItem("devices:scroll");
     if (!raw) return;
@@ -205,6 +208,7 @@ export function TabelDevice({
 
     return () => cancelAnimationFrame(raf);
   }, []);
+
   const rawQuery = buildQueryString();
   const detailQuery = rawQuery ? `?${rawQuery}` : "";
 
@@ -623,14 +627,14 @@ export function TabelDevice({
                     onClick={() => handleSort("penempatan")}
                   />
                 </th>
-                <th className="w-28 px-4 py-3 text-right">Aksi</th>
+                {isAdmin && <th className="w-28 px-4 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody>
               {paginatedDevices.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={isAdmin ? 7 : 6}
                     className="px-4 py-12 text-center text-sm text-slate-400"
                   >
                     Tidak ada perangkat yang sesuai dengan filter atau
@@ -649,6 +653,7 @@ export function TabelDevice({
                     users={users}
                     autoEditId={autoEditId}
                     detailQuery={detailQuery}
+                    isAdmin={isAdmin}
                   />
                 ))
               )}

@@ -9,6 +9,7 @@ import {
   Pencil,
   Save,
   X,
+  Tag,
 } from "lucide-react";
 import { updateDevice } from "../actions";
 import { getFieldsForType } from "@/config/device-fields";

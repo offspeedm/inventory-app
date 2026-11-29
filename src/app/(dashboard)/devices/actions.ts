@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { simpanLampiranDevice } from "@/lib/lampiran";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
+import { requireRole } from "@/lib/auth";
 
 function toNullableInt(value: FormDataEntryValue | null): number | null {
   if (typeof value !== "string") return null;
@@ -72,6 +73,8 @@ function ambilFiles(formData: FormData): File[] {
 }
 
 export async function tambahDevice(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const dataBaru = bacaForm(formData);
 
   if (!dataBaru.nama) {
@@ -137,6 +140,8 @@ export async function tambahDevice(formData: FormData) {
 }
 
 export async function updateDevice(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
 
   if (!Number.isInteger(id) || id <= 0) {
@@ -275,6 +280,8 @@ export async function updateDevice(formData: FormData) {
 }
 
 export async function hapusDevice(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
 
   if (!Number.isInteger(id) || id <= 0) {

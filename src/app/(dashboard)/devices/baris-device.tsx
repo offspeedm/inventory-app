@@ -11,7 +11,6 @@ import {
   History,
   Paperclip,
   Clock,
-  // Tag,
 } from "lucide-react";
 import { updateDevice, hapusDevice } from "./actions";
 import { hitungUsia, usiaBadgeColor } from "@/lib/format-usia";
@@ -87,6 +86,7 @@ export function BarisDevice({
   users,
   autoEditId,
   detailQuery = "",
+  isAdmin = false,
 }: {
   device: DeviceRow;
   index: number;
@@ -96,6 +96,7 @@ export function BarisDevice({
   users: UserOpt[];
   autoEditId?: number | null;
   detailQuery?: string;
+  isAdmin?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [typeId, setTypeId] = useState<string>(
@@ -113,6 +114,7 @@ export function BarisDevice({
   );
 
   function bukaEdit() {
+    if (!isAdmin) return;
     setTypeId(device.typeId ? String(device.typeId) : "");
     setStatus(device.status);
     setCompanyId(device.companyId ? String(device.companyId) : "");
@@ -122,11 +124,11 @@ export function BarisDevice({
   }
 
   useEffect(() => {
-    if (autoEditId && autoEditId === device.id) {
+    if (isAdmin && autoEditId && autoEditId === device.id) {
       bukaEdit();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoEditId, device.id]);
+  }, [isAdmin, autoEditId, device.id]);
 
   const filteredBranches = useMemo(
     () =>
@@ -294,28 +296,32 @@ export function BarisDevice({
           >
             <History className="w-4 h-4" />
           </Link>
-          <button
-            onClick={bukaEdit}
-            title="Edit"
-            aria-label="Edit"
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <form action={hapusDevice}>
-            <input type="hidden" name="id" value={device.id} />
-            <button
-              type="submit"
-              title="Hapus"
-              aria-label="Hapus"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </form>
+          {isAdmin && (
+            <>
+              <button
+                onClick={bukaEdit}
+                title="Edit"
+                aria-label="Edit"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <form action={hapusDevice}>
+                <input type="hidden" name="id" value={device.id} />
+                <button
+                  type="submit"
+                  title="Hapus"
+                  aria-label="Hapus"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </form>
+            </>
+          )}
         </div>
 
-        {editing && (
+        {isAdmin && editing && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 whitespace-normal">
             <div
               onClick={() => setEditing(false)}

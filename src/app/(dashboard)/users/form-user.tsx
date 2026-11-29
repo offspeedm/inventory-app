@@ -21,6 +21,11 @@ const DIVISI = [
   "Sales",
 ];
 
+const ROLE_OPTIONS = [
+  { value: "User", label: "User (Hanya Lihat)" },
+  { value: "Admin", label: "Admin (Akses Penuh)" },
+];
+
 export function FormUser({
   companies,
   branches,
@@ -31,6 +36,7 @@ export function FormUser({
   const formRef = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState(false);
   const [divisi, setDivisi] = useState<string>("Others");
+  const [role, setRole] = useState<string>("User");
   const [companyId, setCompanyId] = useState<string>("");
   const [branchId, setBranchId] = useState<string>("");
   const [saving, setSaving] = useState(false);
@@ -60,6 +66,7 @@ export function FormUser({
   function resetSemua() {
     formRef.current?.reset();
     setDivisi("Others");
+    setRole("User");
     setCompanyId("");
     setBranchId("");
     setShowPassword(false);
@@ -208,17 +215,32 @@ export function FormUser({
                 </p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Divisi
-                </label>
-                <SearchableSelect
-                  name="divisi"
-                  value={divisi}
-                  onChange={setDivisi}
-                  options={divisiOptions}
-                  placeholder="Ketik atau pilih divisi..."
-                />
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Divisi
+                  </label>
+                  <SearchableSelect
+                    name="divisi"
+                    value={divisi}
+                    onChange={setDivisi}
+                    options={divisiOptions}
+                    placeholder="Ketik atau pilih divisi..."
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Role
+                  </label>
+                  <SearchableSelect
+                    name="role"
+                    value={role}
+                    onChange={(val) => setRole(val || "User")}
+                    options={ROLE_OPTIONS}
+                    allowClear={false}
+                    placeholder="Pilih role..."
+                  />
+                </div>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">

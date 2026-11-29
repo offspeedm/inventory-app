@@ -6,9 +6,13 @@ import { FormUser } from "./form-user";
 import { TabelUser } from "./tabel-user";
 import { StatistikUser } from "./statistik-user";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
+import { requireSession } from "@/lib/session";
 
 export default async function UsersPage() {
-  const [companies, branches, users, activeUsers] = await Promise.all([
+  const session = await requireSession();
+  const isAdmin = session.role === "Admin";
+
+  const [companies, branches, rawUsers, activeUsers] = await Promise.all([
     prisma.company.findMany({
       select: { id: true, nama: true },
       orderBy: { nama: "asc" },
@@ -31,6 +35,11 @@ export default async function UsersPage() {
       },
     }),
   ]);
+
+  const users = rawUsers.map((u) => ({
+    ...u,
+    email: u.email ?? "",
+  }));
 
   // Statistik per perusahaan (khusus user aktif)
   const perPerusahaanMap = new Map<string, number>();
@@ -75,12 +84,17 @@ export default async function UsersPage() {
           </div>
         </div>
 
-        <FormUser companies={companies} branches={branches} />
+        {isAdmin && <FormUser companies={companies} branches={branches} />}
       </div>
 
       {/* Filter Slicer, Search, & Tabel User */}
       <Suspense fallback={null}>
-        <TabelUser users={users} companies={companies} branches={branches} />
+        <TabelUser
+          users={users}
+          companies={companies}
+          branches={branches}
+          isAdmin={isAdmin}
+        />
       </Suspense>
 
       {/* Kartu Statistik dipindahkan ke bawah baris tabel */}

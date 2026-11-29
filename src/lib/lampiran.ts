@@ -1,171 +1,185 @@
 // src/lib/lampiran.ts
-import { mkdir, writeFile, unlink } from 'fs/promises';
-import path from 'path';
-import crypto from 'crypto';
-import prisma from '@/lib/prisma';
+import { mkdir, writeFile, unlink } from "fs/promises";
+import path from "path";
+import crypto from "crypto";
+import prisma from "@/lib/prisma";
 
-const UPLOAD_ROOT = path.join(process.cwd(), 'public', 'uploads');
+export const PRIVATE_UPLOAD_ROOT = path.resolve(process.cwd(), "storage", "uploads");
+export const LEGACY_UPLOAD_ROOT = path.resolve(process.cwd(), "public", "uploads");
+
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_MIME_TYPES: Record<string, string> = {
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-  'application/pdf': '.pdf',
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "application/pdf": ".pdf",
 };
 
 export class UploadValidationError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'UploadValidationError';
+    this.name = "UploadValidationError";
   }
 }
 
 /**
- * Core helper: Validasi dan simpan satu file ke direktori lokal public/uploads/<subfolder>
- * Mengembalikan path publik relatif (contoh: "/uploads/devices/device-123/1732180000-a1b2c3.webp")
+ * Validasi magic bytes (header biner file) agar file HTML/JS/EXE tidak bisa disamarkan sebagai gambar/PDF.
  */
+function isValidFileSignature(buffer: Buffer, ext: string): boolean {
+  if (buffer.length < 12) return false;
+
+  if (ext === ".jpg") {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (ext === ".png") {
+    return (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    );
+  }
+  if (ext === ".webp") {
+    return (
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  if (ext === ".pdf") {
+    return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  return false;
+}
+
 export async function simpanLampiranLokal(
   file: File,
-  subfolder: string = 'general'
+  subfolder: string = "general",
 ): Promise<string> {
   if (!file || file.size === 0) {
-    throw new UploadValidationError('File lampiran tidak boleh kosong.');
+    throw new UploadValidationError("File lampiran tidak boleh kosong.");
   }
 
   const ext = ALLOWED_MIME_TYPES[file.type];
   if (!ext) {
     throw new UploadValidationError(
-      'Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.'
+      "Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.",
     );
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    throw new UploadValidationError('Ukuran file maksimal adalah 5 MB.');
+    throw new UploadValidationError("Ukuran file maksimal adalah 5 MB.");
   }
 
-  const sanitizedSubfolder = subfolder.replace(/^\/+|\/+$/g, '');
-  const targetDir = path.join(UPLOAD_ROOT, sanitizedSubfolder);
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!isValidFileSignature(buffer, ext)) {
+    throw new UploadValidationError(
+      "Isi file tidak sesuai dengan format gambar/PDF yang diizinkan.",
+    );
+  }
+
+  const sanitizedSubfolder = subfolder
+    .replace(/\.\./g, "")
+    .replace(/^\/+|\/+$/g, "");
+  const targetDir = path.resolve(PRIVATE_UPLOAD_ROOT, sanitizedSubfolder);
+
+  if (!targetDir.startsWith(PRIVATE_UPLOAD_ROOT)) {
+    throw new UploadValidationError("Folder tujuan tidak valid.");
+  }
+
   await mkdir(targetDir, { recursive: true });
 
-  const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+  const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
   const fileName = `${uniqueSuffix}${ext}`;
   const fullPath = path.join(targetDir, fileName);
 
-  const buffer = Buffer.from(await file.arrayBuffer());
   await writeFile(fullPath, buffer);
 
-  return `/uploads/${sanitizedSubfolder}/${fileName}`;
+  return `/api/uploads/${sanitizedSubfolder}/${fileName}`;
 }
 
-/**
- * Simpan satu atau beberapa file lampiran perangkat ke public/uploads/devices/device-{deviceId}/
- * dan buat record di tabel DeviceAttachment.
- */
 export async function simpanLampiranDevice(
-  deviceId: string,
-  files: File | File[]
+  deviceId: number | string,
+  files: File | File[],
 ) {
-  const fileList = (Array.isArray(files) ? files : [files]).filter(
-    (f) => f && f.size > 0
-  );
+  const id = Number(deviceId);
+  if (!Number.isInteger(id) || id <= 0) return [];
 
+  const fileList = (Array.isArray(files) ? files : [files]).filter(
+    (f) => f && f.size > 0,
+  );
   if (fileList.length === 0) return [];
 
   const savedRecords = [];
-
   for (const file of fileList) {
-    const fileUrl = await simpanLampiranLokal(
-      file,
-      `devices/device-${deviceId}`
-    );
-
+    const fileUrl = await simpanLampiranLokal(file, `devices/device-${id}`);
     const record = await prisma.deviceAttachment.create({
       data: {
-        deviceId,
+        deviceId: id,
         fileName: file.name,
         fileUrl,
       },
     });
-
     savedRecords.push(record);
   }
 
   return savedRecords;
 }
 
-/**
- * Simpan satu atau beberapa file lampiran tiket troubleshooting ke public/uploads/tickets/ticket-{ticketId}/
- * dan buat record di tabel TicketAttachment.
- */
 export async function simpanLampiranTiket(
-  ticketId: string,
-  files: File | File[]
+  ticketId: number | string,
+  files: File | File[],
 ) {
-  const fileList = (Array.isArray(files) ? files : [files]).filter(
-    (f) => f && f.size > 0
-  );
+  const id = Number(ticketId);
+  if (!Number.isInteger(id) || id <= 0) return [];
 
+  const fileList = (Array.isArray(files) ? files : [files]).filter(
+    (f) => f && f.size > 0,
+  );
   if (fileList.length === 0) return [];
 
   const savedRecords = [];
-
   for (const file of fileList) {
-    const fileUrl = await simpanLampiranLokal(
-      file,
-      `tickets/ticket-${ticketId}`
-    );
-
+    const fileUrl = await simpanLampiranLokal(file, `tickets/ticket-${id}`);
     const record = await prisma.ticketAttachment.create({
       data: {
-        ticketId,
+        ticketId: id,
         fileName: file.name,
         fileUrl,
+        fileType: file.type || null,
       },
     });
-
     savedRecords.push(record);
   }
 
   return savedRecords;
 }
 
-/**
- * Hapus file fisik dari public/uploads saat data dihapus atau gambar diganti.
- * Dilengkapi proteksi path traversal agar tidak menghapus file di luar public/uploads.
- */
 export async function hapusLampiranLokal(
-  publicPath: string | null | undefined
+  storedUrl: string | null | undefined,
 ): Promise<void> {
-  if (!publicPath || !publicPath.startsWith('/uploads/')) return;
+  if (!storedUrl) return;
 
-  const normalizedRelative = path
-    .normalize(publicPath)
-    .replace(/^(\.\.(\/|\\|$))+/, '');
-  const fullPath = path.join(process.cwd(), 'public', normalizedRelative);
+  let relativePath = "";
+  if (storedUrl.startsWith("/api/uploads/")) {
+    relativePath = storedUrl.slice("/api/uploads/".length);
+  } else if (storedUrl.startsWith("/uploads/")) {
+    relativePath = storedUrl.slice("/uploads/".length);
+  } else {
+    return;
+  }
 
-  if (!fullPath.startsWith(UPLOAD_ROOT)) return;
+  const roots = [PRIVATE_UPLOAD_ROOT, LEGACY_UPLOAD_ROOT];
+  for (const root of roots) {
+    const fullPath = path.resolve(root, relativePath);
+    if (!fullPath.startsWith(root + path.sep)) continue;
 
-  try {
-    await unlink(fullPath);
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      console.error(`Gagal menghapus file lokal (${fullPath}):`, err);
+    try {
+      await unlink(fullPath);
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+        console.error(`Gagal menghapus file (${fullPath}):`, err);
+      }
     }
   }
-}
-
-/**
- * Normalisasi path gambar untuk komponen UI (menghilangkan ketergantungan URL storage lama)
- */
-export function resolveLampiranUrl(
-  storedPath: string | null | undefined,
-  fallback = '/images/no-image.png'
-): string {
-  if (!storedPath) return fallback;
-  if (storedPath.startsWith('/uploads/')) return storedPath;
-  if (storedPath.startsWith('http://') || storedPath.startsWith('https://')) {
-    return storedPath;
-  }
-  return `/uploads/${storedPath.replace(/^\/+/, '')}`;
 }

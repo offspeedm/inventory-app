@@ -27,9 +27,11 @@ type SortDir = "asc" | "desc";
 export function TabelCabang({
   branches,
   companies,
+  isAdmin = false,
 }: {
   branches: BranchRow[];
   companies: Company[];
+  isAdmin?: boolean;
 }) {
   const [cari, setCari] = useState("");
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>([]);
@@ -120,10 +122,7 @@ export function TabelCabang({
       }
 
       if (sortField === "kota") {
-        comparison = (first.kota ?? "").localeCompare(
-          second.kota ?? "",
-          "id",
-        );
+        comparison = (first.kota ?? "").localeCompare(second.kota ?? "", "id");
       }
 
       if (sortField === "perusahaan") {
@@ -135,21 +134,11 @@ export function TabelCabang({
 
       return sortDir === "asc" ? comparison : -comparison;
     });
-  }, [
-    branches,
-    cari,
-    selectedCompanies,
-    selectedKota,
-    sortField,
-    sortDir,
-  ]);
+  }, [branches, cari, selectedCompanies, selectedKota, sortField, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice(
-    (safePage - 1) * pageSize,
-    safePage * pageSize,
-  );
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const activeCount = selectedCompanies.length + selectedKota.length;
   const inputClass =
@@ -268,6 +257,7 @@ export function TabelCabang({
                     branch={branch}
                     nomor={(safePage - 1) * pageSize + index + 1}
                     companies={companies}
+                    isAdmin={isAdmin}
                   />
                 ))
               )}

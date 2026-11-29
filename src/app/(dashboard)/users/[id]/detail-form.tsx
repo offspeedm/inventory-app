@@ -1,86 +1,101 @@
-// src/app/(dashboard)/users/[id]/detail-form.tsx
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Eye, EyeOff, Loader2, X } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Eye, EyeOff, MonitorSmartphone, Wrench } from "lucide-react";
 import { updateUser } from "../actions";
 import { SearchableSelect } from "@/components/searchable-select";
+import { normalizeRole } from "@/lib/role";
 
-type UserDetail = {
+type Option = { id: number; nama: string };
+type Branch = Option & { companyId: number | null };
+
+type UserDetailData = {
   id: number;
   nama: string;
   email: string;
   noTelp: string | null;
   divisi: string | null;
+  role: string;
   status: string;
   companyId: number | null;
   branchId: number | null;
 };
 
-type CompanyOpt = { id: number; nama: string };
-type BranchOpt = { id: number; nama: string; companyId: number | null };
-
 const DEFAULT_DIVISI = [
+  "Others",
+  "Admin - HR",
   "Operational",
   "Finance - Accounting",
-  "Admin - HR",
   "Billing",
   "IT-CI-BD",
-  "Sales",
-  "Management",
   "Messenger",
-  "Others",
+  "Management",
+  "Sales",
 ];
 
-const STATUS_SELECT_OPTIONS = [
+const ROLE_OPTIONS = [
+  { value: "User", label: "User (Hanya Lihat)" },
+  { value: "Admin", label: "Admin (Akses Penuh)" },
+];
+
+const STATUS_OPTIONS = [
   { value: "Aktif", label: "Aktif" },
   { value: "Non-Aktif", label: "Non-Aktif" },
 ];
 
-function getInitials(nama: string): string {
-  const parts = nama.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "U";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
+const fieldWrap =
+  "group relative -mx-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-slate-50 focus-within:bg-indigo-50/60";
+const fieldLabel = "mb-0.5 block text-[11px] font-medium text-slate-400";
+const fieldInput =
+  "w-full border-0 border-b border-dashed border-slate-200 bg-transparent p-0 pb-0.5 text-sm font-medium text-slate-800 focus:border-solid focus:border-indigo-400 focus:outline-none focus:ring-0";
+const readOnlyText = "text-sm font-medium text-slate-800";
 
-function normalizeStatusValue(status: string): "Aktif" | "Non-Aktif" {
-  const s = status.trim().toLowerCase();
-  return s === "non-aktif" || s === "nonaktif" ? "Non-Aktif" : "Aktif";
+function getInisial(nama: string): string {
+  return nama
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 export function DetailFormUser({
   user,
   companies,
   branches,
-  jumlahPerangkat = 0,
-  jumlahTiketAktif = 0,
+  jumlahPerangkat,
+  jumlahTiketAktif,
+  isAdmin = false,
 }: {
-  user: UserDetail;
-  companies: CompanyOpt[];
-  branches: BranchOpt[];
-  jumlahPerangkat?: number;
-  jumlahTiketAktif?: number;
+  user: UserDetailData;
+  companies: Option[];
+  branches: Branch[];
+  jumlahPerangkat: number;
+  jumlahTiketAktif: number;
+  isAdmin?: boolean;
 }) {
-  const [nama, setNama] = useState(user.nama);
-  const [email, setEmail] = useState(user.email);
-  const [noTelp, setNoTelp] = useState(user.noTelp ?? "");
-  const [passwordBaru, setPasswordBaru] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const router = useRouter();
+  const normalizedInitialRole = normalizeRole(user.role);
+  const normalizedInitialStatus =
+    user.status.trim().toLowerCase() === "non-aktif" ||
+    user.status.trim().toLowerCase() === "nonaktif"
+      ? "Non-Aktif"
+      : "Aktif";
+
   const [divisi, setDivisi] = useState(user.divisi ?? "");
-  const [status, setStatus] = useState<"Aktif" | "Non-Aktif">(
-    normalizeStatusValue(user.status),
-  );
-  const [companyId, setCompanyId] = useState<string>(
+  const [role, setRole] = useState(normalizedInitialRole);
+  const [status, setStatus] = useState(normalizedInitialStatus);
+  const [companyId, setCompanyId] = useState(
     user.companyId ? String(user.companyId) : "",
   );
-  const [branchId, setBranchId] = useState<string>(
+  const [branchId, setBranchId] = useState(
     user.branchId ? String(user.branchId) : "",
   );
-
+  const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedTick, setSavedTick] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const divisiOptions = useMemo(() => {
     const set = new Set(DEFAULT_DIVISI);
@@ -93,12 +108,28 @@ export function DetailFormUser({
     [companies],
   );
 
-  const filteredBranchOptions = useMemo(() => {
-    if (!companyId) return [];
-    return branches
-      .filter((b) => b.companyId === Number(companyId))
-      .map((b) => ({ value: String(b.id), label: b.nama }));
-  }, [branches, companyId]);
+  const filteredBranches = useMemo(
+    () =>
+      companyId
+        ? branches.filter((b) => b.companyId === Number(companyId))
+        : [],
+    [branches, companyId],
+  );
+
+  const branchOptions = useMemo(
+    () => filteredBranches.map((b) => ({ value: String(b.id), label: b.nama })),
+    [filteredBranches],
+  );
+
+  const companyName = useMemo(
+    () => companies.find((c) => String(c.id) === companyId)?.nama ?? "-",
+    [companies, companyId],
+  );
+
+  const branchName = useMemo(
+    () => branches.find((b) => String(b.id) === branchId)?.nama ?? "-",
+    [branches, branchId],
+  );
 
   function handleCompanyChange(nextCompanyId: string) {
     setCompanyId(nextCompanyId);
@@ -114,244 +145,272 @@ export function DetailFormUser({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
+    if (!isAdmin) return;
+
+    const form = e.currentTarget;
+    const formData = new FormData(form);
     setSaving(true);
+    setErrorMsg(null);
 
-    const formData = new FormData();
-    formData.set("id", String(user.id));
-    formData.set("nama", nama);
-    formData.set("email", email);
-    formData.set("no_telp", noTelp);
-    formData.set("divisi", divisi);
-    formData.set("status", status);
-    formData.set("company_id", companyId);
-    formData.set("branch_id", branchId);
-    if (passwordBaru.trim()) {
-      formData.set("password", passwordBaru.trim());
+    try {
+      const res = await updateUser(user.id, formData);
+      if (!res.ok) {
+        setErrorMsg(res.error);
+        return;
+      }
+      const pwdInput = form.elements.namedItem(
+        "password",
+      ) as HTMLInputElement | null;
+      if (pwdInput) pwdInput.value = "";
+      setSavedTick((t) => t + 1);
+      router.refresh();
+    } finally {
+      setSaving(false);
     }
-
-    const res = await updateUser(formData);
-    setSaving(false);
-
-    if (!res.ok) {
-      setErrorMsg(res.error);
-      return;
-    }
-
-    setPasswordBaru("");
-    setSuccessMsg("Perubahan data user berhasil disimpan.");
   }
 
+  const isAktif = status === "Aktif";
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
-    >
-      <input type="hidden" name="id" value={user.id} />
+    <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <form onSubmit={handleSubmit} className="grid gap-4">
+        <input type="hidden" name="id" value={user.id} />
 
-      {/* Header: Avatar + Nama Lengkap + Tombol Simpan */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-lg font-bold text-white shadow-xs">
-            {getInitials(nama)}
+        {errorMsg && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-600">
+            {errorMsg}
           </div>
+        )}
+
+        <div className="flex items-start gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-bold text-white shadow-sm">
+            {getInisial(user.nama)}
+          </div>
+
           <div className="min-w-0 flex-1">
-            <label className="block text-xs font-medium text-slate-400">
-              Nama Lengkap
-            </label>
-            <input
-              type="text"
-              name="nama"
-              required
-              value={nama}
-              onChange={(e) => setNama(e.target.value)}
-              className="mt-0.5 w-full border-b border-slate-200 bg-transparent pb-1 text-base font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
-        </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 flex-1">
+                {isAdmin ? (
+                  <div className={fieldWrap}>
+                    <label className={fieldLabel}>Nama Lengkap</label>
+                    <input
+                      name="nama"
+                      defaultValue={user.nama}
+                      required
+                      className={fieldInput + " text-lg font-bold"}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className={fieldLabel}>Nama Lengkap</label>
+                    <p className="text-lg font-bold text-slate-800">
+                      {user.nama}
+                    </p>
+                  </div>
+                )}
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
-        >
-          {saving ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Check className="h-4 w-4" />
-          )}
-          {saving ? "Menyimpan..." : "Simpan Perubahan"}
-        </button>
-      </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      isAktif
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-rose-100 text-rose-700"
+                    }`}
+                  >
+                    {status}
+                  </span>
 
-      {/* Notifikasi Error / Sukses */}
-      {errorMsg && (
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-600">
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={() => setErrorMsg(null)}
-            className="rounded p-0.5 hover:bg-rose-100"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+                  <span
+                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      role === "Admin"
+                        ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {role}
+                  </span>
 
-      {successMsg && (
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700">
-          <span>{successMsg}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMsg(null)}
-            className="rounded p-0.5 hover:bg-emerald-100"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                    <MonitorSmartphone className="h-3 w-3" /> {jumlahPerangkat}{" "}
+                    Perangkat
+                  </span>
 
-      {/* Baris 1: Email | No. Telepon | Password Baru */}
-      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            Email
-          </label>
-          <input
-            type="email"
-            name="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full border-b border-slate-200 bg-transparent pb-1.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
-          />
-        </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+                    <Wrench className="h-3 w-3" /> {jumlahTiketAktif} Tiket
+                    Aktif
+                  </span>
+                </div>
+              </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            No. Telepon
-          </label>
-          <input
-            type="text"
-            name="no_telp"
-            value={noTelp}
-            onChange={(e) => setNoTelp(e.target.value)}
-            placeholder="-"
-            className="mt-1 w-full border-b border-slate-200 bg-transparent pb-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            Password Baru
-          </label>
-          <div className="relative mt-1">
-            <input
-              type={showPassword ? "text" : "password"}
-              name="password"
-              value={passwordBaru}
-              onChange={(e) => setPasswordBaru(e.target.value)}
-              placeholder="Kosongkan jika tak diubah"
-              autoComplete="new-password"
-              className="w-full border-b border-slate-200 bg-transparent pr-8 pb-1.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label="Tampilkan password"
-              className="absolute top-1/2 right-1 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
+              {isAdmin && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
+                >
+                  <Check className="h-4 w-4" />
+                  {saving ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
               )}
-            </button>
+            </div>
+
+            {isAdmin && savedTick > 0 && !saving && !errorMsg && (
+              <p className="mt-1 text-xs text-emerald-600">
+                Perubahan tersimpan.
+              </p>
+            )}
           </div>
         </div>
-      </div>
 
-      {/* Baris 2: Divisi | Status | Perusahaan | Cabang | Perangkat / Tiket Aktif */}
-      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            Divisi
-          </label>
-          <SearchableSelect
-            name="divisi"
-            value={divisi}
-            onChange={setDivisi}
-            options={divisiOptions}
-            allowCustom
-            variant="underline"
-            placeholder="Ketik atau pilih divisi…"
-            className="mt-1"
-          />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>Email</label>
+            {isAdmin ? (
+              <input
+                name="email"
+                type="email"
+                defaultValue={user.email}
+                required
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>{user.email || "-"}</p>
+            )}
+          </div>
+
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>No. Telepon</label>
+            {isAdmin ? (
+              <input
+                name="no_telp"
+                defaultValue={user.noTelp ?? ""}
+                placeholder="-"
+                className={fieldInput}
+              />
+            ) : (
+              <p className={readOnlyText}>{user.noTelp || "-"}</p>
+            )}
+          </div>
+
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>Divisi</label>
+            {isAdmin ? (
+              <SearchableSelect
+                name="divisi"
+                value={divisi}
+                onChange={setDivisi}
+                options={divisiOptions}
+                allowCustom
+                variant="underline"
+                placeholder="Pilih divisi…"
+              />
+            ) : (
+              <p className={readOnlyText}>{divisi || "-"}</p>
+            )}
+          </div>
+
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>Role</label>
+            {isAdmin ? (
+              <SearchableSelect
+                name="role"
+                value={role}
+                onChange={(val) => setRole(normalizeRole(val || "User"))}
+                options={ROLE_OPTIONS}
+                variant="underline"
+                allowClear={false}
+                placeholder="Pilih role…"
+              />
+            ) : (
+              <p className={readOnlyText}>{role}</p>
+            )}
+          </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            Status
-          </label>
-          <SearchableSelect
-            name="status"
-            value={status}
-            onChange={(val) =>
-              setStatus(val === "Non-Aktif" ? "Non-Aktif" : "Aktif")
-            }
-            options={STATUS_SELECT_OPTIONS}
-            allowClear={false}
-            variant="underline"
-            placeholder="Pilih status…"
-            className="mt-1"
-          />
-        </div>
+        <div
+          className={`grid gap-3 sm:grid-cols-2 ${
+            isAdmin ? "lg:grid-cols-4" : "lg:grid-cols-3"
+          }`}
+        >
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>Status</label>
+            {isAdmin ? (
+              <SearchableSelect
+                name="status"
+                value={status}
+                onChange={(val) => setStatus(val || "Aktif")}
+                options={STATUS_OPTIONS}
+                variant="underline"
+                allowClear={false}
+                placeholder="Pilih status…"
+              />
+            ) : (
+              <p className={readOnlyText}>{status}</p>
+            )}
+          </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            Perusahaan
-          </label>
-          <SearchableSelect
-            name="company_id"
-            value={companyId}
-            onChange={handleCompanyChange}
-            options={companyOptions}
-            variant="underline"
-            placeholder="Belum ditempatkan…"
-            className="mt-1"
-          />
-        </div>
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>Perusahaan</label>
+            {isAdmin ? (
+              <SearchableSelect
+                name="company_id"
+                value={companyId}
+                onChange={handleCompanyChange}
+                options={companyOptions}
+                variant="underline"
+                placeholder="Belum ditempatkan"
+              />
+            ) : (
+              <p className={readOnlyText}>{companyName}</p>
+            )}
+          </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-400">
-            Cabang
-          </label>
-          <SearchableSelect
-            name="branch_id"
-            value={branchId}
-            disabled={!companyId}
-            onChange={setBranchId}
-            options={filteredBranchOptions}
-            variant="underline"
-            placeholder={
-              companyId ? "Ketik atau pilih cabang…" : "Pilih PT dulu"
-            }
-            className="mt-1"
-          />
-        </div>
+          <div className={isAdmin ? fieldWrap : ""}>
+            <label className={fieldLabel}>Cabang</label>
+            {isAdmin ? (
+              <SearchableSelect
+                name="branch_id"
+                value={branchId}
+                onChange={setBranchId}
+                options={branchOptions}
+                disabled={!companyId}
+                variant="underline"
+                placeholder={companyId ? "Pilih cabang…" : "Pilih PT dulu"}
+              />
+            ) : (
+              <p className={readOnlyText}>{branchName}</p>
+            )}
+          </div>
 
-        <div className="flex flex-col items-center justify-center rounded-xl bg-slate-50 px-4 py-2.5 text-center">
-          <span className="text-[11px] font-medium text-slate-400">
-            Perangkat / Tiket Aktif
-          </span>
-          <span className="mt-0.5 text-sm font-bold text-slate-800">
-            {jumlahPerangkat} / {jumlahTiketAktif}
-          </span>
+          {isAdmin && (
+            <div className={fieldWrap}>
+              <label className={fieldLabel}>Password Baru</label>
+              <div className="relative flex items-center">
+                <input
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Kosongkan jika tetap"
+                  className={fieldInput + " pr-7"}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-0 text-slate-400 hover:text-slate-600"
+                  title={showPassword ? "Sembunyikan" : "Tampilkan"}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
-    </form>
+      </form>
+    </section>
   );
 }

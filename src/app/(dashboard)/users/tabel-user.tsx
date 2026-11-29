@@ -21,19 +21,22 @@ export type UserRow = {
   id: number;
   nama: string;
   email: string;
+  jabatan?: string | null;
+  role?: string;
   noTelp: string | null;
   divisi: string | null;
   status: string;
   companyId: number | null;
   branchId: number | null;
-  company: { nama: string } | null;
-  branch: { nama: string } | null;
+  company: { id?: number; nama: string } | null;
+  branch: { id?: number; nama: string } | null;
 };
 
 type TabelUserProps = {
   users: UserRow[];
   companies: { id: number; nama: string }[];
   branches: { id: number; nama: string; companyId: number | null }[];
+  isAdmin?: boolean;
 };
 
 type SortField = "nama" | "divisi" | "penempatan" | "status";
@@ -63,7 +66,12 @@ function parseStringList(param: string | null): string[] {
     .filter(Boolean);
 }
 
-export function TabelUser({ users, companies, branches }: TabelUserProps) {
+export function TabelUser({
+  users,
+  companies,
+  branches,
+  isAdmin = false,
+}: TabelUserProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -161,15 +169,7 @@ export function TabelUser({ users, companies, branches }: TabelUserProps) {
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
   }, [buildQueryString, pathname, router, searchParams]);
-  useEffect(() => {
-    const qs = buildQueryString();
-    const currentQs = searchParams.toString();
-    if (qs !== currentQs) {
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    }
-  }, [buildQueryString, pathname, router, searchParams]);
 
-  // ⬇️ TAMBAHKAN BLOK INI (setelah baris 163)
   useEffect(() => {
     const raw = sessionStorage.getItem("users:scroll");
     if (!raw) return;
@@ -293,6 +293,7 @@ export function TabelUser({ users, companies, branches }: TabelUserProps) {
           u.email,
           u.noTelp,
           u.divisi,
+          u.role,
           u.status,
           u.company?.nama,
           u.branch?.nama,
@@ -643,6 +644,7 @@ export function TabelUser({ users, companies, branches }: TabelUserProps) {
                     onClick={() => handleSort("penempatan")}
                   />
                 </th>
+                <th className="px-4 py-3">Role</th>
                 <th className="px-4 py-3">
                   <SortButton
                     label="Status"
@@ -651,14 +653,14 @@ export function TabelUser({ users, companies, branches }: TabelUserProps) {
                     onClick={() => handleSort("status")}
                   />
                 </th>
-                <th className="w-28 px-4 py-3 text-right">Aksi</th>
+                {isAdmin && <th className="w-28 px-4 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody>
               {paginatedUsers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={isAdmin ? 7 : 6}
                     className="px-4 py-12 text-center text-sm text-slate-400"
                   >
                     Tidak ada user yang sesuai dengan filter atau pencarian.
@@ -674,6 +676,7 @@ export function TabelUser({ users, companies, branches }: TabelUserProps) {
                     branches={branches}
                     autoEditId={autoEditId}
                     detailQuery={detailQuery}
+                    isAdmin={isAdmin}
                   />
                 ))
               )}

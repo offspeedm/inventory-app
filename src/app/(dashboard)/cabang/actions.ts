@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireRole } from "@/lib/auth";
 
 function toNullableInt(value: FormDataEntryValue | null): number | null {
   const n = Number(value);
@@ -9,6 +10,8 @@ function toNullableInt(value: FormDataEntryValue | null): number | null {
 }
 
 export async function tambahCabang(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const nama = formData.get("nama") as string;
   const kota = formData.get("kota") as string;
   const companyId = toNullableInt(formData.get("company_id"));
@@ -22,6 +25,8 @@ export async function tambahCabang(formData: FormData) {
 }
 
 export async function updateCabang(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const nama = formData.get("nama") as string;
   const kota = formData.get("kota") as string;
@@ -37,6 +42,8 @@ export async function updateCabang(formData: FormData) {
 }
 
 export async function hapusCabang(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
 
   await prisma.branch.delete({ where: { id } });

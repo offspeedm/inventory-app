@@ -4,8 +4,12 @@ import prisma from "@/lib/prisma";
 import { Building2 } from "lucide-react";
 import { TabelPerusahaan } from "./tabel-perusahaan";
 import { WHERE_DEVICE_AKTIF, WHERE_USER_AKTIF } from "@/lib/status-filter";
+import { requireSession } from "@/lib/session";
 
 export default async function PerusahaanPage() {
+  const session = await requireSession();
+  const isAdmin = session.role === "Admin";
+
   const companiesRaw = await prisma.company.findMany({
     orderBy: { nama: "asc" },
     include: {
@@ -54,7 +58,7 @@ export default async function PerusahaanPage() {
           </div>
         }
       >
-        <TabelPerusahaan companies={companies} />
+        <TabelPerusahaan companies={companies} isAdmin={isAdmin} />
       </Suspense>
     </div>
   );

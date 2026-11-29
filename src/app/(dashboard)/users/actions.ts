@@ -4,6 +4,8 @@
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { requireRole } from "@/lib/auth";
+import { normalizeRole } from "@/lib/session";
 
 export type UserActionResult =
   | { ok: true }
@@ -40,18 +42,28 @@ function revalidateUserPaths(userId?: number) {
 }
 
 export async function tambahUser(
-  formData: FormData
+  formData: FormData,
 ): Promise<UserActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
   const nama = getStr(formData, "nama").trim();
   const email = getStr(formData, "email").trim().toLowerCase();
   const noTelpRaw = getStr(formData, "no_telp", "noTelp").trim();
   const divisiRaw = getStr(formData, "divisi").trim();
+  const role = normalizeRole(getStr(formData, "role"));
   const status = normalizeStatus(getStr(formData, "status") || "Aktif");
   const companyId = parseOptionalInt(
-    formData.get("company_id") ?? formData.get("companyId")
+    formData.get("company_id") ?? formData.get("companyId"),
   );
   let branchId = parseOptionalInt(
-    formData.get("branch_id") ?? formData.get("branchId")
+    formData.get("branch_id") ?? formData.get("branchId"),
   );
   const passwordRaw = getStr(formData, "password", "passwordBaru").trim();
 
@@ -89,6 +101,7 @@ export async function tambahUser(
         email,
         noTelp: noTelpRaw && noTelpRaw !== "-" ? noTelpRaw : null,
         divisi: divisiRaw || null,
+        role,
         status,
         companyId,
         branchId,
@@ -106,8 +119,17 @@ export async function tambahUser(
 
 export async function updateUser(
   idOrFormData: number | FormData,
-  maybeFormData?: FormData
+  maybeFormData?: FormData,
 ): Promise<UserActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
   const formData =
     idOrFormData instanceof FormData ? idOrFormData : maybeFormData;
   const id =
@@ -123,12 +145,13 @@ export async function updateUser(
   const email = getStr(formData, "email").trim().toLowerCase();
   const noTelpRaw = getStr(formData, "no_telp", "noTelp").trim();
   const divisiRaw = getStr(formData, "divisi").trim();
+  const role = normalizeRole(getStr(formData, "role"));
   const status = normalizeStatus(getStr(formData, "status"));
   const companyId = parseOptionalInt(
-    formData.get("company_id") ?? formData.get("companyId")
+    formData.get("company_id") ?? formData.get("companyId"),
   );
   let branchId = parseOptionalInt(
-    formData.get("branch_id") ?? formData.get("branchId")
+    formData.get("branch_id") ?? formData.get("branchId"),
   );
   const passwordBaru = getStr(formData, "password", "passwordBaru").trim();
 
@@ -168,6 +191,7 @@ export async function updateUser(
       email: string;
       noTelp: string | null;
       divisi: string | null;
+      role: string;
       status: string;
       companyId: number | null;
       branchId: number | null;
@@ -177,6 +201,7 @@ export async function updateUser(
       email,
       noTelp: noTelpRaw && noTelpRaw !== "-" ? noTelpRaw : null,
       divisi: divisiRaw || null,
+      role,
       status,
       companyId,
       branchId,
@@ -200,8 +225,17 @@ export async function updateUser(
 }
 
 export async function toggleStatusUser(
-  idOrFormData: number | FormData
+  idOrFormData: number | FormData,
 ): Promise<UserActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
   const id =
     typeof idOrFormData === "number"
       ? idOrFormData
@@ -234,6 +268,8 @@ export async function toggleStatusUser(
 }
 
 export async function hapusUser(idOrFormData: number | FormData): Promise<void> {
+  await requireRole(["Admin"]);
+
   const id =
     typeof idOrFormData === "number"
       ? idOrFormData

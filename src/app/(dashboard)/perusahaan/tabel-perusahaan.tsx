@@ -16,7 +16,13 @@ type Company = {
   device: number;
 };
 
-export function TabelPerusahaan({ companies }: { companies: Company[] }) {
+export function TabelPerusahaan({
+  companies,
+  isAdmin = false,
+}: {
+  companies: Company[];
+  isAdmin?: boolean;
+}) {
   const [cari, setCari] = useState("");
   const searchParams = useSearchParams();
   const editParam = searchParams.get("edit");
@@ -68,7 +74,10 @@ export function TabelPerusahaan({ companies }: { companies: Company[] }) {
           <tbody>
             {hasil.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                <td
+                  colSpan={7}
+                  className="px-4 py-8 text-center text-slate-400"
+                >
                   Tidak ada perusahaan yang cocok.
                 </td>
               </tr>
@@ -79,6 +88,7 @@ export function TabelPerusahaan({ companies }: { companies: Company[] }) {
                 company={company}
                 index={i}
                 autoEditId={autoEditId}
+                isAdmin={isAdmin}
               />
             ))}
           </tbody>

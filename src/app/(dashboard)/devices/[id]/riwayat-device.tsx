@@ -59,10 +59,12 @@ export function RiwayatPenggunaCard({
   deviceId,
   assignments,
   users,
+  isAdmin = false,
 }: {
   deviceId: number;
   assignments: AssignmentItem[];
   users: Option[];
+  isAdmin?: boolean;
 }) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -79,6 +81,7 @@ export function RiwayatPenggunaCard({
   );
 
   function mulaiEdit(item: AssignmentItem) {
+    if (!isAdmin) return;
     setAdding(false);
     setEditingId(item.id);
     setUserId(item.userId ? String(item.userId) : "");
@@ -87,6 +90,7 @@ export function RiwayatPenggunaCard({
   }
 
   function mulaiTambah() {
+    if (!isAdmin) return;
     setEditingId(null);
     setAdding(true);
     setUserId("");
@@ -101,6 +105,7 @@ export function RiwayatPenggunaCard({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!isAdmin) return;
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     try {
@@ -117,6 +122,7 @@ export function RiwayatPenggunaCard({
   }
 
   async function handleDelete(id: number) {
+    if (!isAdmin) return;
     if (!confirm("Hapus catatan riwayat pengguna ini?")) return;
     const formData = new FormData();
     formData.set("id", String(id));
@@ -222,7 +228,7 @@ export function RiwayatPenggunaCard({
           <h2 className="font-semibold text-slate-800">Riwayat Pengguna</h2>
         </div>
 
-        {!adding && (
+        {isAdmin && !adding && (
           <button
             type="button"
             onClick={mulaiTambah}
@@ -233,7 +239,7 @@ export function RiwayatPenggunaCard({
         )}
       </div>
 
-      {adding && <div className="mb-4">{renderForm()}</div>}
+      {isAdmin && adding && <div className="mb-4">{renderForm()}</div>}
 
       {assignments.length === 0 && !adding ? (
         <p className="py-4 text-center text-sm text-slate-400">
@@ -248,7 +254,7 @@ export function RiwayatPenggunaCard({
             >
               <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-amber-500" />
 
-              {editingId === a.id ? (
+              {isAdmin && editingId === a.id ? (
                 renderForm(a.id)
               ) : (
                 <div className="flex items-start justify-between gap-2">
@@ -270,24 +276,26 @@ export function RiwayatPenggunaCard({
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
-                    <button
-                      type="button"
-                      onClick={() => mulaiEdit(a)}
-                      title="Edit riwayat pengguna"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(a.id)}
-                      title="Hapus riwayat pengguna"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() => mulaiEdit(a)}
+                        title="Edit riwayat pengguna"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(a.id)}
+                        title="Hapus riwayat pengguna"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </li>
@@ -306,11 +314,13 @@ export function RiwayatPenempatanCard({
   placements,
   companies,
   branches,
+  isAdmin = false,
 }: {
   deviceId: number;
   placements: PlacementItem[];
   companies: Option[];
   branches: Branch[];
+  isAdmin?: boolean;
 }) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -355,6 +365,7 @@ export function RiwayatPenempatanCard({
   }
 
   function mulaiEdit(item: PlacementItem) {
+    if (!isAdmin) return;
     setAdding(false);
     setEditingId(item.id);
     setCompanyId(item.companyId ? String(item.companyId) : "");
@@ -364,6 +375,7 @@ export function RiwayatPenempatanCard({
   }
 
   function mulaiTambah() {
+    if (!isAdmin) return;
     setEditingId(null);
     setAdding(true);
     setCompanyId("");
@@ -379,6 +391,7 @@ export function RiwayatPenempatanCard({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!isAdmin) return;
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     try {
@@ -395,6 +408,7 @@ export function RiwayatPenempatanCard({
   }
 
   async function handleDelete(id: number) {
+    if (!isAdmin) return;
     if (!confirm("Hapus catatan riwayat penempatan ini?")) return;
     const formData = new FormData();
     formData.set("id", String(id));
@@ -515,7 +529,7 @@ export function RiwayatPenempatanCard({
           <h2 className="font-semibold text-slate-800">Riwayat Penempatan</h2>
         </div>
 
-        {!adding && (
+        {isAdmin && !adding && (
           <button
             type="button"
             onClick={mulaiTambah}
@@ -526,7 +540,7 @@ export function RiwayatPenempatanCard({
         )}
       </div>
 
-      {adding && <div className="mb-4">{renderForm()}</div>}
+      {isAdmin && adding && <div className="mb-4">{renderForm()}</div>}
 
       {placements.length === 0 && !adding ? (
         <p className="py-4 text-center text-sm text-slate-400">
@@ -541,7 +555,7 @@ export function RiwayatPenempatanCard({
             >
               <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-emerald-500" />
 
-              {editingId === p.id ? (
+              {isAdmin && editingId === p.id ? (
                 renderForm(p.id)
               ) : (
                 <div className="flex items-start justify-between gap-2">
@@ -555,24 +569,26 @@ export function RiwayatPenempatanCard({
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
-                    <button
-                      type="button"
-                      onClick={() => mulaiEdit(p)}
-                      title="Edit riwayat penempatan"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(p.id)}
-                      title="Hapus riwayat penempatan"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() => mulaiEdit(p)}
+                        title="Edit riwayat penempatan"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(p.id)}
+                        title="Hapus riwayat penempatan"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </li>

@@ -1,34 +1,44 @@
-// middleware.ts (atau src/middleware.ts)
+// src/middleware.ts
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { decrypt } from '@/lib/session'
+import { decrypt, normalizeRole } from '@/lib/session'
+
+const ADMIN_ONLY_ROUTES = [
+  '/troubleshooting',
+  '/jenis-devices',
+  '/import',
+]
 
 export async function middleware(request: NextRequest) {
-  // Ambil token dari cookie
+  const { pathname } = request.nextUrl
   const cookie = request.cookies.get('session')?.value
-  
-  // Rute halaman login
-  const isAuthPage = request.nextUrl.pathname.startsWith('/login')
+  const isAuthPage = pathname.startsWith('/login')
 
   if (!cookie) {
-    // Jika tidak ada sesi dan mencoba mengakses dashboard (bukan halaman login)
     if (!isAuthPage) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
-    // Biarkan akses ke halaman login
     return NextResponse.next()
   }
 
-  // Jika ada token, coba verifikasi
   try {
     const session = await decrypt(cookie)
-    
-    // Jika sesi valid dan user sedang di halaman login, lemparkan ke dashboard
+
     if (session && isAuthPage) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
+
+    const role = normalizeRole(session?.role)
+    if (role !== 'Admin') {
+      const isRestricted = ADMIN_ONLY_ROUTES.some(
+        (route) => pathname === route || pathname.startsWith(`${route}/`)
+      )
+
+      if (isRestricted) {
+        return NextResponse.redirect(new URL('/dashboard', request.url))
+      }
+    }
   } catch (error) {
-    // Jika token kedaluwarsa atau dimanipulasi
     if (!isAuthPage) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
@@ -38,6 +48,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Lindungi semua rute KECUALI api, _next/static, _next/image, favicon.ico
   matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
 }

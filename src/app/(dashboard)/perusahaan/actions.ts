@@ -2,8 +2,11 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireRole } from "@/lib/auth";
 
 export async function tambahPerusahaan(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const nama = formData.get("nama") as string;
   const inisial = formData.get("inisial") as string;
   const alamat = formData.get("alamat") as string;
@@ -23,6 +26,8 @@ export async function tambahPerusahaan(formData: FormData) {
 }
 
 export async function updatePerusahaan(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const nama = formData.get("nama") as string;
   const inisial = formData.get("inisial") as string;
@@ -44,6 +49,8 @@ export async function updatePerusahaan(formData: FormData) {
 }
 
 export async function hapusPerusahaan(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
 
   await prisma.company.delete({

@@ -28,11 +28,11 @@ export async function login(formData: FormData) {
     return redirect('/login?error=Invalid credentials')
   }
 
-  await createSession(user.id.toString());
+  const role = user.role === 'ADMIN' ? 'ADMIN' : 'USER';
+  await createSession(user.id.toString(), role);
   redirect('/dashboard')
 }
 
-// FUNGSI INI YANG HILANG DAN MEMBUAT ERROR
 export async function logout() {
   const { deleteSession } = await import('@/lib/session');
   await deleteSession();

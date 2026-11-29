@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Pencil, Trash2, Power, Eye, EyeOff, X } from "lucide-react";
 import { hapusUser, toggleStatusUser, updateUser } from "./actions";
 import { SearchableSelect } from "@/components/searchable-select";
+import { normalizeRole } from "@/lib/role";
 
 export type UserSummary = {
   id: number;
@@ -38,9 +39,8 @@ const DIVISI_LIST = [
 ];
 
 const ROLE_OPTIONS = [
-  { value: "Admin", label: "Admin" },
-  { value: "Teknisi", label: "Teknisi" },
-  { value: "Staff", label: "Staff" },
+  { value: "User", label: "User (Hanya Lihat)" },
+  { value: "Admin", label: "Admin (Akses Penuh)" },
 ];
 
 const STATUS_OPTIONS = [
@@ -65,6 +65,7 @@ export function BarisUser({
   index,
   autoEditId,
   detailQuery = "",
+  isAdmin = false,
 }: {
   user: UserSummary;
   companies: Company[];
@@ -73,7 +74,9 @@ export function BarisUser({
   index?: number;
   autoEditId?: number | null;
   detailQuery?: string;
+  isAdmin?: boolean;
 }) {
+  const normalizedUserRole = normalizeRole(user.role);
   const [editing, setEditing] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [selectedDivisi, setSelectedDivisi] = useState<string>(
@@ -85,27 +88,26 @@ export function BarisUser({
   const [selectedBranchId, setSelectedBranchId] = useState<string>(
     user.branchId ? String(user.branchId) : "",
   );
-  const [selectedRole, setSelectedRole] = useState<string>(
-    user.role ?? "Staff",
-  );
+  const [selectedRole, setSelectedRole] = useState<string>(normalizedUserRole);
   const [selectedStatus, setSelectedStatus] = useState<string>(user.status);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (autoEditId && autoEditId === user.id) {
+    if (isAdmin && autoEditId && autoEditId === user.id) {
       openEditModal();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoEditId, user.id]);
+  }, [isAdmin, autoEditId, user.id]);
 
   function openEditModal() {
+    if (!isAdmin) return;
     setErrorMsg(null);
     setShowPassword(false);
     setSelectedDivisi(user.divisi ?? "");
     setSelectedCompanyId(user.companyId ? String(user.companyId) : "");
     setSelectedBranchId(user.branchId ? String(user.branchId) : "");
-    setSelectedRole(user.role ?? "Staff");
+    setSelectedRole(normalizeRole(user.role));
     setSelectedStatus(user.status);
     setEditing(true);
   }
@@ -123,6 +125,7 @@ export function BarisUser({
       }),
     );
   }
+
   const divisiOptions = useMemo(() => {
     const set = new Set(DIVISI_LIST);
     if (user.divisi?.trim()) set.add(user.divisi.trim());
@@ -233,7 +236,20 @@ export function BarisUser({
           </div>
         </td>
 
-        {/* 5. Status */}
+        {/* 5. Role */}
+        <td className="px-4 py-3">
+          <span
+            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              normalizedUserRole === "Admin"
+                ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"
+                : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            {normalizedUserRole}
+          </span>
+        </td>
+
+        {/* 6. Status */}
         <td className="px-4 py-3">
           <span
             className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -246,39 +262,41 @@ export function BarisUser({
           </span>
         </td>
 
-        {/* 6. Aksi */}
-        <td className="px-4 py-3 text-right">
-          <div className="inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={openEditModal}
-              title="Edit user"
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleStatus}
-              title={user.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-amber-600"
-            >
-              <Power className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleHapus}
-              title="Hapus user"
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-rose-600"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        </td>
+        {/* 7. Aksi (Hanya Admin) */}
+        {isAdmin && (
+          <td className="px-4 py-3 text-right">
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={openEditModal}
+                title="Edit user"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleStatus}
+                title={user.status === "Aktif" ? "Nonaktifkan" : "Aktifkan"}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-amber-600"
+              >
+                <Power className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleHapus}
+                title="Hapus user"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-rose-600"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </td>
+        )}
       </tr>
 
-      {/* Modal Form Edit User */}
-      {editing && (
+      {/* Modal Form Edit User (Hanya Admin) */}
+      {isAdmin && editing && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
           onClick={() => setEditing(false)}
@@ -412,8 +430,9 @@ export function BarisUser({
                   <SearchableSelect
                     name="role"
                     value={selectedRole}
-                    onChange={setSelectedRole}
+                    onChange={(val) => setSelectedRole(val || "User")}
                     options={ROLE_OPTIONS}
+                    allowClear={false}
                     placeholder="Pilih role..."
                   />
                 </div>
@@ -426,6 +445,7 @@ export function BarisUser({
                     value={selectedStatus}
                     onChange={setSelectedStatus}
                     options={STATUS_OPTIONS}
+                    allowClear={false}
                     placeholder="Pilih status..."
                   />
                 </div>

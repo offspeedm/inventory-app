@@ -1,17 +1,29 @@
 // src/app/api/devices/[id]/route.ts
-import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
-import { WHERE_USER_AKTIF } from '@/lib/status-filter';
+import { NextRequest, NextResponse } from "next/server";
+import prisma from "@/lib/prisma";
+import { WHERE_USER_AKTIF } from "@/lib/status-filter";
+import { requireRole, requireSession } from "@/lib/session";
 
 export async function GET(
   _req: NextRequest,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ id: string }> },
 ) {
+  let session;
+  try {
+    session = await requireSession();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const isAdmin = session.role === "Admin";
   const { id } = await context.params;
   const deviceId = Number.parseInt(id, 10);
 
   if (Number.isNaN(deviceId)) {
-    return NextResponse.json({ error: 'ID perangkat tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: "ID perangkat tidak valid." },
+      { status: 400 },
+    );
   }
 
   try {
@@ -32,13 +44,13 @@ export async function GET(
               include: {
                 user: { select: { id: true, nama: true } },
               },
-              orderBy: { tglMulai: 'desc' },
+              orderBy: { tglMulai: "desc" },
             },
           },
         }),
         prisma.ticket.findMany({
           where: { deviceId },
-          orderBy: { tglLapor: 'desc' },
+          orderBy: { tglLapor: "desc" },
           select: {
             id: true,
             noTiket: true,
@@ -52,33 +64,34 @@ export async function GET(
         }),
         prisma.deviceType.findMany({
           select: { id: true, nama: true, spesifikasi: true },
-          orderBy: { nama: 'asc' },
+          orderBy: { nama: "asc" },
         }),
         prisma.company.findMany({
           select: { id: true, nama: true },
-          orderBy: { nama: 'asc' },
+          orderBy: { nama: "asc" },
         }),
         prisma.branch.findMany({
           select: { id: true, nama: true, companyId: true },
-          orderBy: { nama: 'asc' },
+          orderBy: { nama: "asc" },
         }),
         prisma.user.findMany({
           where: {
             OR: [WHERE_USER_AKTIF, { devices: { some: { id: deviceId } } }],
           },
           select: { id: true, nama: true },
-          orderBy: { nama: 'asc' },
+          orderBy: { nama: "asc" },
         }),
       ]);
 
     if (!device) {
       return NextResponse.json(
-        { error: 'Perangkat tidak ditemukan.' },
-        { status: 404 }
+        { error: "Perangkat tidak ditemukan." },
+        { status: 404 },
       );
     }
 
     return NextResponse.json({
+      isAdmin,
       device: {
         ...device,
         hargaBeli: device.hargaBeli ? Number(device.hargaBeli) : null,
@@ -92,38 +105,49 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error('Error GET /api/devices/[id]:', error);
+    console.error("Error GET /api/devices/[id]:", error);
     return NextResponse.json(
-      { error: 'Gagal memuat detail perangkat.' },
-      { status: 500 }
+      { error: "Gagal memuat detail perangkat." },
+      { status: 500 },
     );
   }
 }
 
 export async function PATCH(
   req: NextRequest,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ id: string }> },
 ) {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    const status = msg.startsWith("Akses ditolak") ? 403 : 401;
+    return NextResponse.json({ error: msg || "Unauthorized" }, { status });
+  }
+
   const { id } = await context.params;
   const deviceId = Number.parseInt(id, 10);
 
   if (Number.isNaN(deviceId)) {
-    return NextResponse.json({ error: 'ID perangkat tidak valid.' }, { status: 400 });
+    return NextResponse.json(
+      { error: "ID perangkat tidak valid." },
+      { status: 400 },
+    );
   }
 
   try {
     const body = await req.json();
-    const nama = String(body.nama ?? '').trim();
+    const nama = String(body.nama ?? "").trim();
 
     if (!nama) {
       return NextResponse.json(
-        { error: 'Nama perangkat wajib diisi.' },
-        { status: 400 }
+        { error: "Nama perangkat wajib diisi." },
+        { status: 400 },
       );
     }
 
     const toNullableInt = (v: unknown) => {
-      if (v === null || v === undefined || v === '') return null;
+      if (v === null || v === undefined || v === "") return null;
       const n = Number.parseInt(String(v), 10);
       return Number.isNaN(n) ? null : n;
     };
@@ -143,7 +167,7 @@ export async function PATCH(
         tipe: toNullableStr(body.tipe),
         serialNumber: toNullableStr(body.serialNumber),
         tglBeli: body.tglBeli ? new Date(body.tglBeli) : null,
-        status: toNullableStr(body.status) ?? 'Aktif',
+        status: toNullableStr(body.status) ?? "Aktif",
         keterangan: toNullableStr(body.keterangan),
         typeId: toNullableInt(body.typeId),
         companyId: toNullableInt(body.companyId),
@@ -154,10 +178,10 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, device: updated });
   } catch (error) {
-    console.error('Error PATCH /api/devices/[id]:', error);
+    console.error("Error PATCH /api/devices/[id]:", error);
     return NextResponse.json(
-      { error: 'Gagal menyimpan perubahan perangkat.' },
-      { status: 500 }
+      { error: "Gagal menyimpan perubahan perangkat." },
+      { status: 500 },
     );
   }
 }

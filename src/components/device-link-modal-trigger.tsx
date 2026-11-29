@@ -64,6 +64,7 @@ type MasterOptions = {
 };
 
 type ApiResponse = {
+  isAdmin?: boolean;
   device?: DeviceModalData;
   options?: MasterOptions;
 } & MasterOptions &
@@ -130,6 +131,7 @@ export function DeviceLinkModalTrigger({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [device, setDevice] = useState<DeviceModalData | null>(null);
   const [deviceTypes, setDeviceTypes] = useState<DeviceTypeOption[]>([]);
@@ -161,6 +163,7 @@ export function DeviceLinkModalTrigger({
         if (!active) return;
         const dev = (json.device ?? json) as DeviceModalData;
         const opts = json.options ?? json;
+        setIsAdmin(Boolean(json.isAdmin));
         setDevice(dev);
         if (opts.deviceTypes) setDeviceTypes(opts.deviceTypes);
         if (opts.companies) setCompanies(opts.companies);
@@ -200,7 +203,7 @@ export function DeviceLinkModalTrigger({
   }, [open, editing]);
 
   function masukModeEdit() {
-    if (!device) return;
+    if (!device || !isAdmin) return;
     const resolvedTypeId = device.typeId ?? device.type?.id ?? null;
     const resolvedUserId = device.userId ?? device.user?.id ?? null;
     const resolvedCompanyId = device.companyId ?? device.company?.id ?? null;
@@ -217,6 +220,7 @@ export function DeviceLinkModalTrigger({
   function bukaModal() {
     setLoading(true);
     setErrorMsg(null);
+    setIsAdmin(false);
     setOpen(true);
   }
 
@@ -224,6 +228,7 @@ export function DeviceLinkModalTrigger({
     setOpen(false);
     setEditing(false);
     setErrorMsg(null);
+    setIsAdmin(false);
   }
 
   const filteredBranches = useMemo(
@@ -286,7 +291,7 @@ export function DeviceLinkModalTrigger({
 
   async function handleSubmitEdit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!device) return;
+    if (!device || !isAdmin) return;
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     setErrorMsg(null);
@@ -343,7 +348,7 @@ export function DeviceLinkModalTrigger({
                   </div>
                   <div className="min-w-0">
                     <h2 className="truncate text-base font-bold text-slate-900">
-                      {editing
+                      {isAdmin && editing
                         ? `Edit Perangkat${device ? ` · ${device.nama}` : ""}`
                         : (device?.nama ?? "Detail Perangkat")}
                     </h2>
@@ -351,7 +356,7 @@ export function DeviceLinkModalTrigger({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {editing && (
+                  {isAdmin && editing && (
                     <button
                       type="button"
                       onClick={() => setEditing(false)}
@@ -384,8 +389,8 @@ export function DeviceLinkModalTrigger({
                   <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                     {errorMsg}
                   </div>
-                ) : !device ? null : editing ? (
-                  /* ================= MODE EDIT (DENGAN SEARCHABLE SELECT) ================= */
+                ) : !device ? null : isAdmin && editing ? (
+                  /* ================= MODE EDIT (HANYA ADMIN) ================= */
                   <form onSubmit={handleSubmitEdit} className="space-y-4">
                     <input type="hidden" name="id" value={device.id} />
 
@@ -748,14 +753,20 @@ export function DeviceLinkModalTrigger({
                               className="flex items-center justify-between gap-3 py-2 text-xs first:pt-0 last:pb-0"
                             >
                               <div>
-                                <a
-                                  href={`/troubleshooting/${t.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="font-semibold text-indigo-600 hover:underline"
-                                >
-                                  {t.judul}
-                                </a>
+                                {isAdmin ? (
+                                  <a
+                                    href={`/troubleshooting/${t.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold text-indigo-600 hover:underline"
+                                  >
+                                    {t.judul}
+                                  </a>
+                                ) : (
+                                  <span className="font-semibold text-slate-800">
+                                    {t.judul}
+                                  </span>
+                                )}
                                 <p className="text-[11px] text-slate-400">
                                   {fmtTanggal(t.tglLapor)}
                                   {t.noTiket ? ` · ${t.noTiket}` : ""}
@@ -773,7 +784,7 @@ export function DeviceLinkModalTrigger({
                 )}
               </div>
 
-              {/* Footer Modal (Mode Detail): Urutan Buka Halaman -> Edit -> Tutup */}
+              {/* Footer Modal (Mode Detail): Urutan Buka Halaman -> Edit (Admin) -> Tutup */}
               {!editing && (
                 <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-3.5">
                   <a
@@ -787,7 +798,7 @@ export function DeviceLinkModalTrigger({
                     Buka Halaman
                   </a>
 
-                  {device && (
+                  {isAdmin && device && (
                     <button
                       type="button"
                       onClick={masukModeEdit}

@@ -1,3 +1,4 @@
+// src/app/(dashboard)/perusahaan/[id]/page.tsx
 import prisma from "@/lib/prisma";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,6 +13,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { urgencyColor, statusColor } from "@/config/ticket-fields";
+import { requireSession } from "@/lib/session";
 
 function fmtTanggal(d: Date): string {
   return new Date(d).toLocaleDateString("id-ID", {
@@ -26,7 +28,8 @@ export default async function PerusahaanDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const [session, { id }] = await Promise.all([requireSession(), params]);
+  const isAdmin = session.role === "Admin";
   const companyId = Number(id);
 
   const company = await prisma.company.findUnique({
@@ -110,7 +113,7 @@ export default async function PerusahaanDetailPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Cabang Terdaftar — kini dibatasi tinggi + scroll internal */}
+        {/* Cabang Terdaftar */}
         <Seksi
           title="Cabang Terdaftar"
           icon={Network}
@@ -136,7 +139,7 @@ export default async function PerusahaanDetailPage({
           )}
         </Seksi>
 
-        {/* User Terdaftar — kini dibatasi tinggi + scroll internal (perbaikan utama) */}
+        {/* User Terdaftar */}
         <Seksi
           title="User Terdaftar"
           icon={Users}
@@ -211,37 +214,68 @@ export default async function PerusahaanDetailPage({
             <ul className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-1">
               {company.tickets.map((t) => (
                 <li key={t.id} className="py-2.5">
-                  <Link
-                    href={`/troubleshooting/${t.id}`}
-                    className="block group"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-700 group-hover:text-indigo-600 truncate text-sm">
-                        {t.judul}
-                      </span>
-                      <span className="text-xs text-slate-400 shrink-0">
-                        {fmtTanggal(t.tglLapor)}
-                      </span>
+                  {isAdmin ? (
+                    <Link
+                      href={`/troubleshooting/${t.id}`}
+                      className="block group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-700 group-hover:text-indigo-600 truncate text-sm">
+                          {t.judul}
+                        </span>
+                        <span className="text-xs text-slate-400 shrink-0">
+                          {fmtTanggal(t.tglLapor)}
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5 mt-1">
+                        <span
+                          className={
+                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                            statusColor(t.status)
+                          }
+                        >
+                          {t.status}
+                        </span>
+                        <span
+                          className={
+                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                            urgencyColor(t.prioritas)
+                          }
+                        >
+                          {t.prioritas}
+                        </span>
+                      </div>
+                    </Link>
+                  ) : (
+                    <div className="block">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-700 truncate text-sm">
+                          {t.judul}
+                        </span>
+                        <span className="text-xs text-slate-400 shrink-0">
+                          {fmtTanggal(t.tglLapor)}
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5 mt-1">
+                        <span
+                          className={
+                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                            statusColor(t.status)
+                          }
+                        >
+                          {t.status}
+                        </span>
+                        <span
+                          className={
+                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                            urgencyColor(t.prioritas)
+                          }
+                        >
+                          {t.prioritas}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex gap-1.5 mt-1">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                          statusColor(t.status)
-                        }
-                      >
-                        {t.status}
-                      </span>
-                      <span
-                        className={
-                          "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                          urgencyColor(t.prioritas)
-                        }
-                      >
-                        {t.prioritas}
-                      </span>
-                    </div>
-                  </Link>
+                  )}
                 </li>
               ))}
             </ul>

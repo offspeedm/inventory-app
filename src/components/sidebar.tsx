@@ -1,14 +1,21 @@
+// src/components/sidebar.tsx
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, Boxes } from "lucide-react";
 import { navItems } from "@/config/nav";
+import { canAccessPath, type AppRole } from "@/lib/role";
 
-export function Sidebar() {
+export function Sidebar({ role = "User" }: { role?: AppRole }) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
+
+  const visibleNavItems = useMemo(
+    () => navItems.filter((item) => canAccessPath(role, item.href)),
+    [role],
+  );
 
   return (
     <aside
@@ -29,7 +36,7 @@ export function Sidebar() {
 
       {/* Menu */}
       <nav className="flex-1 px-2 py-4 space-y-1">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive =
             pathname === item.href || pathname.startsWith(item.href + "/");
           const Icon = item.icon;

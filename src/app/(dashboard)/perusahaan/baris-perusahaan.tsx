@@ -20,18 +20,20 @@ export function BarisPerusahaan({
   company,
   index,
   autoEditId,
+  isAdmin = false,
 }: {
   company: Company;
   index: number;
   autoEditId?: number | null;
+  isAdmin?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    if (autoEditId && autoEditId === company.id) {
+    if (isAdmin && autoEditId && autoEditId === company.id) {
       setEditing(true);
     }
-  }, [autoEditId, company.id]);
+  }, [isAdmin, autoEditId, company.id]);
 
   const inputClass =
     "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500";
@@ -41,7 +43,10 @@ export function BarisPerusahaan({
       <td className="px-4 py-3 text-slate-500">{index + 1}</td>
 
       <td className="px-4 py-3">
-        <Link href={`/perusahaan/${company.id}`} className="group flex items-center gap-2">
+        <Link
+          href={`/perusahaan/${company.id}`}
+          className="group flex items-center gap-2"
+        >
           {company.inisial && (
             <span className="inline-flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-1 shrink-0">
               {company.inisial}
@@ -56,7 +61,9 @@ export function BarisPerusahaan({
       <td className="px-4 py-3 text-slate-600">
         {company.alamat ?? "-"}
         {company.noTelp && (
-          <span className="block text-xs text-slate-400">📞 {company.noTelp}</span>
+          <span className="block text-xs text-slate-400">
+            📞 {company.noTelp}
+          </span>
         )}
       </td>
 
@@ -74,28 +81,32 @@ export function BarisPerusahaan({
           >
             <History className="w-4 h-4" />
           </Link>
-          <button
-            onClick={() => setEditing(true)}
-            title="Edit"
-            aria-label="Edit"
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <form action={hapusPerusahaan}>
-            <input type="hidden" name="id" value={company.id} />
-            <button
-              type="submit"
-              title="Hapus"
-              aria-label="Hapus"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </form>
+          {isAdmin && (
+            <>
+              <button
+                onClick={() => setEditing(true)}
+                title="Edit"
+                aria-label="Edit"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+              <form action={hapusPerusahaan}>
+                <input type="hidden" name="id" value={company.id} />
+                <button
+                  type="submit"
+                  title="Hapus"
+                  aria-label="Hapus"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </form>
+            </>
+          )}
         </div>
 
-        {editing && (
+        {isAdmin && editing && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div
               onClick={() => setEditing(false)}
@@ -112,7 +123,9 @@ export function BarisPerusahaan({
                     <h2 className="text-base font-semibold text-slate-800 leading-tight">
                       Edit Perusahaan
                     </h2>
-                    <p className="text-xs text-slate-400">Perbarui informasi perusahaan</p>
+                    <p className="text-xs text-slate-400">
+                      Perbarui informasi perusahaan
+                    </p>
                   </div>
                 </div>
                 <button
@@ -138,7 +151,12 @@ export function BarisPerusahaan({
                     <label className="block text-sm font-medium text-slate-700 mb-1.5">
                       Nama Perusahaan
                     </label>
-                    <input name="nama" defaultValue={company.nama} required className={inputClass} />
+                    <input
+                      name="nama"
+                      defaultValue={company.nama}
+                      required
+                      className={inputClass}
+                    />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -156,7 +174,10 @@ export function BarisPerusahaan({
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Alamat <span className="text-slate-400 font-normal">(opsional)</span>
+                    Alamat{" "}
+                    <span className="text-slate-400 font-normal">
+                      (opsional)
+                    </span>
                   </label>
                   <textarea
                     name="alamat"
@@ -168,9 +189,16 @@ export function BarisPerusahaan({
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    No. Telepon <span className="text-slate-400 font-normal">(opsional)</span>
+                    No. Telepon{" "}
+                    <span className="text-slate-400 font-normal">
+                      (opsional)
+                    </span>
                   </label>
-                  <input name="no_telp" defaultValue={company.noTelp ?? ""} className={inputClass} />
+                  <input
+                    name="no_telp"
+                    defaultValue={company.noTelp ?? ""}
+                    className={inputClass}
+                  />
                 </div>
 
                 <div className="flex justify-end gap-2 mt-1 border-t border-slate-100 -mx-6 px-6 pt-4">

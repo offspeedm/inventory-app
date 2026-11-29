@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Network, Check } from "lucide-react";
 import { updateCabang } from "../actions";
 
@@ -25,24 +25,30 @@ export function DetailFormCabang({
   jumlahUser,
   jumlahDevice,
   jumlahTiketAktif,
+  isAdmin = false,
 }: {
   branch: BranchData;
   companies: Company[];
   jumlahUser: number;
   jumlahDevice: number;
   jumlahTiketAktif: number;
+  isAdmin?: boolean;
 }) {
-  const [companyId, setCompanyId] = useState(branch.companyId ? String(branch.companyId) : "");
+  const [companyId, setCompanyId] = useState(
+    branch.companyId ? String(branch.companyId) : "",
+  );
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
 
-  // PENTING: pakai onSubmit + preventDefault (bukan prop `action` pada
-  // <form>). Kalau dipasang sebagai form action, React otomatis me-reset
-  // <select> Perusahaan yang dikendalikan lewat useState setelah data
-  // tersimpan — sehingga tampilan sempat kosong walau database sudah benar
-  // (baru terlihat benar lagi setelah refresh manual).
+  const companyName = useMemo(
+    () => companies.find((c) => String(c.id) === companyId)?.nama ?? "-",
+    [companies, companyId],
+  );
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!isAdmin) return;
+
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     await updateCabang(formData);
@@ -62,58 +68,81 @@ export function DetailFormCabang({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className={fieldWrap + " flex-1"}>
+              <div className={isAdmin ? fieldWrap + " flex-1" : "flex-1"}>
                 <label className={fieldLabel}>Nama Cabang</label>
-                <input
-                  name="nama"
-                  defaultValue={branch.nama}
-                  required
-                  className={fieldInput + " text-lg font-bold"}
-                />
+                {isAdmin ? (
+                  <input
+                    name="nama"
+                    defaultValue={branch.nama}
+                    required
+                    className={fieldInput + " text-lg font-bold"}
+                  />
+                ) : (
+                  <p className="text-lg font-bold text-slate-800">
+                    {branch.nama}
+                  </p>
+                )}
               </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
-              >
-                <Check className="h-4 w-4" />
-                {saving ? "Menyimpan..." : "Simpan Perubahan"}
-              </button>
+              {isAdmin && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
+                >
+                  <Check className="h-4 w-4" />
+                  {saving ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              )}
             </div>
 
-            {savedTick > 0 && !saving && (
-              <p className="mt-1 text-xs text-emerald-600">Perubahan tersimpan.</p>
+            {isAdmin && savedTick > 0 && !saving && (
+              <p className="mt-1 text-xs text-emerald-600">
+                Perubahan tersimpan.
+              </p>
             )}
 
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className={fieldWrap}>
+              <div className={isAdmin ? fieldWrap : ""}>
                 <label className={fieldLabel}>Kota</label>
-                <input
-                  name="kota"
-                  defaultValue={branch.kota ?? ""}
-                  placeholder="-"
-                  className={fieldInput}
-                />
+                {isAdmin ? (
+                  <input
+                    name="kota"
+                    defaultValue={branch.kota ?? ""}
+                    placeholder="-"
+                    className={fieldInput}
+                  />
+                ) : (
+                  <p className="text-sm font-medium text-slate-800">
+                    {branch.kota || "-"}
+                  </p>
+                )}
               </div>
-              <div className={fieldWrap}>
+
+              <div className={isAdmin ? fieldWrap : ""}>
                 <label className={fieldLabel}>Perusahaan</label>
-                <select
-                  name="company_id"
-                  value={companyId}
-                  onChange={(e) => setCompanyId(e.target.value)}
-                  required
-                  className={fieldSelect}
-                >
-                  <option value="" disabled>
-                    Pilih perusahaan…
-                  </option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nama}
+                {isAdmin ? (
+                  <select
+                    name="company_id"
+                    value={companyId}
+                    onChange={(e) => setCompanyId(e.target.value)}
+                    required
+                    className={fieldSelect}
+                  >
+                    <option value="" disabled>
+                      Pilih perusahaan…
                     </option>
-                  ))}
-                </select>
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nama}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-sm font-medium text-slate-800">
+                    {companyName}
+                  </p>
+                )}
               </div>
             </div>
 

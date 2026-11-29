@@ -25,19 +25,21 @@ export function BarisCabang({
   nomor,
   companies,
   autoEditId,
+  isAdmin = false,
 }: {
   branch: BranchRow;
   nomor: number;
   companies: Company[];
   autoEditId?: number | null;
+  isAdmin?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    if (autoEditId && autoEditId === branch.id) {
+    if (isAdmin && autoEditId && autoEditId === branch.id) {
       setEditing(true);
     }
-  }, [autoEditId, branch.id]);
+  }, [isAdmin, autoEditId, branch.id]);
 
   const inputClass =
     "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm transition-shadow focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500";
@@ -87,30 +89,34 @@ export function BarisCabang({
             <History className="h-4 w-4" />
           </Link>
 
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            title="Edit"
-            aria-label="Edit"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-indigo-600 transition-colors hover:bg-indigo-50"
-          >
-            <Pencil className="h-4 w-4" />
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                title="Edit"
+                aria-label="Edit"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-indigo-600 transition-colors hover:bg-indigo-50"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
 
-          <form action={hapusCabang}>
-            <input type="hidden" name="id" value={branch.id} />
-            <button
-              type="submit"
-              title="Hapus"
-              aria-label="Hapus"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition-colors hover:bg-red-50"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </form>
+              <form action={hapusCabang}>
+                <input type="hidden" name="id" value={branch.id} />
+                <button
+                  type="submit"
+                  title="Hapus"
+                  aria-label="Hapus"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition-colors hover:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </form>
+            </>
+          )}
         </div>
 
-        {editing && (
+        {isAdmin && editing && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <button
               type="button"

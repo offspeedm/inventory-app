@@ -10,6 +10,7 @@ import { FormLampiran } from "./form-lampiran";
 import { GaleriLampiran } from "./galeri-lampiran";
 import { RiwayatPenggunaCard, RiwayatPenempatanCard } from "./riwayat-device";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
+import { requireSession } from "@/lib/session";
 
 function fmtTanggal(d: Date | null): string {
   if (!d) return "sekarang";
@@ -27,7 +28,13 @@ export default async function DeviceDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const [session, { id }, sp] = await Promise.all([
+    requireSession(),
+    params,
+    searchParams,
+  ]);
+
+  const isAdmin = session.role === "Admin";
 
   if (id === "jenis-devices") {
     redirect("/jenis-devices");
@@ -132,6 +139,7 @@ export default async function DeviceDetailPage({
         users={users}
         usia={usia}
         warnaUsia={warnaUsia}
+        isAdmin={isAdmin}
       />
 
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -146,10 +154,22 @@ export default async function DeviceDetailPage({
             </span>
           </h2>
         </div>
-        <div className="grid gap-5 md:grid-cols-[280px_1fr]">
-          <FormLampiran deviceId={device.id} />
-          <GaleriLampiran lampiran={device.attachments} deviceId={device.id} />
-        </div>
+        {isAdmin ? (
+          <div className="grid gap-5 md:grid-cols-[280px_1fr]">
+            <FormLampiran deviceId={device.id} />
+            <GaleriLampiran
+              lampiran={device.attachments}
+              deviceId={device.id}
+              isAdmin={isAdmin}
+            />
+          </div>
+        ) : (
+          <GaleriLampiran
+            lampiran={device.attachments}
+            deviceId={device.id}
+            isAdmin={false}
+          />
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -157,6 +177,7 @@ export default async function DeviceDetailPage({
           deviceId={device.id}
           assignments={device.assignments}
           users={users}
+          isAdmin={isAdmin}
         />
 
         <RiwayatPenempatanCard
@@ -164,6 +185,7 @@ export default async function DeviceDetailPage({
           placements={device.placements}
           companies={companies}
           branches={branches}
+          isAdmin={isAdmin}
         />
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -188,12 +210,18 @@ export default async function DeviceDetailPage({
                   className="relative border-l-2 border-slate-100 pl-4"
                 >
                   <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-rose-500" />
-                  <Link
-                    href={`/troubleshooting/${t.id}`}
-                    className="text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                  >
-                    {t.judul}
-                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      href={`/troubleshooting/${t.id}`}
+                      className="text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline"
+                    >
+                      {t.judul}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-medium text-slate-700">
+                      {t.judul}
+                    </span>
+                  )}
                   <p className="text-xs text-slate-400">
                     {fmtTanggal(t.tglLapor)}
                     {t.noTiket ? ` · ${t.noTiket}` : ""}

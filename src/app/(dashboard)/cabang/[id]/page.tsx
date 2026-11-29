@@ -1,16 +1,10 @@
 import prisma from "@/lib/prisma";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  Network,
-  Users,
-  MonitorSmartphone,
-  Wrench,
-  Building2,
-} from "lucide-react";
+import { ArrowLeft, Users, MonitorSmartphone, Wrench } from "lucide-react";
 import { urgencyColor, statusColor } from "@/config/ticket-fields";
 import { DetailFormCabang } from "./detail-form";
+import { requireSession } from "@/lib/session";
 
 function fmtTanggal(d: Date): string {
   return new Date(d).toLocaleDateString("id-ID", {
@@ -25,7 +19,8 @@ export default async function CabangDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const [session, { id }] = await Promise.all([requireSession(), params]);
+  const isAdmin = session.role === "Admin";
   const branchId = Number(id);
 
   const [branch, companies] = await Promise.all([
@@ -61,7 +56,6 @@ export default async function CabangDetailPage({
         <ArrowLeft className="h-4 w-4" /> Kembali ke Cabang
       </Link>
 
-      {/* Kartu identitas cabang — langsung bisa diedit, tanpa tombol Edit terpisah */}
       <DetailFormCabang
         branch={{
           id: branch.id,
@@ -75,10 +69,11 @@ export default async function CabangDetailPage({
         jumlahTiketAktif={
           branch.tickets.filter((t) => t.status !== "Selesai").length
         }
+        isAdmin={isAdmin}
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* User Terdaftar — tetap seperti semula, dengan scroll internal */}
+        {/* User Terdaftar */}
         <Seksi
           title="User Terdaftar"
           icon={Users}
@@ -108,7 +103,7 @@ export default async function CabangDetailPage({
           )}
         </Seksi>
 
-        {/* Devices Terdaftar — tetap seperti semula */}
+        {/* Devices Terdaftar */}
         <Seksi
           title="Devices Terdaftar"
           icon={MonitorSmartphone}
@@ -140,7 +135,7 @@ export default async function CabangDetailPage({
           )}
         </Seksi>
 
-        {/* Riwayat Troubleshooting — tetap seperti semula */}
+        {/* Riwayat Troubleshooting */}
         <div className="lg:col-span-2">
           <Seksi
             title="Riwayat Troubleshooting"
@@ -154,37 +149,68 @@ export default async function CabangDetailPage({
               <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
                 {branch.tickets.map((t) => (
                   <li key={t.id} className="py-2.5">
-                    <Link
-                      href={`/troubleshooting/${t.id}`}
-                      className="group block"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-medium text-slate-700 group-hover:text-indigo-600">
-                          {t.judul}
-                        </span>
-                        <span className="shrink-0 text-xs text-slate-400">
-                          {fmtTanggal(t.tglLapor)}
-                        </span>
+                    {isAdmin ? (
+                      <Link
+                        href={`/troubleshooting/${t.id}`}
+                        className="group block"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-medium text-slate-700 group-hover:text-indigo-600">
+                            {t.judul}
+                          </span>
+                          <span className="shrink-0 text-xs text-slate-400">
+                            {fmtTanggal(t.tglLapor)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex gap-1.5">
+                          <span
+                            className={
+                              "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                              statusColor(t.status)
+                            }
+                          >
+                            {t.status}
+                          </span>
+                          <span
+                            className={
+                              "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                              urgencyColor(t.prioritas)
+                            }
+                          >
+                            {t.prioritas}
+                          </span>
+                        </div>
+                      </Link>
+                    ) : (
+                      <div className="block">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-medium text-slate-700">
+                            {t.judul}
+                          </span>
+                          <span className="shrink-0 text-xs text-slate-400">
+                            {fmtTanggal(t.tglLapor)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex gap-1.5">
+                          <span
+                            className={
+                              "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                              statusColor(t.status)
+                            }
+                          >
+                            {t.status}
+                          </span>
+                          <span
+                            className={
+                              "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                              urgencyColor(t.prioritas)
+                            }
+                          >
+                            {t.prioritas}
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-1 flex gap-1.5">
-                        <span
-                          className={
-                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                            statusColor(t.status)
-                          }
-                        >
-                          {t.status}
-                        </span>
-                        <span
-                          className={
-                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                            urgencyColor(t.prioritas)
-                          }
-                        >
-                          {t.prioritas}
-                        </span>
-                      </div>
-                    </Link>
+                    )}
                   </li>
                 ))}
               </ul>

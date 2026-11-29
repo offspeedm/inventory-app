@@ -5,6 +5,7 @@ import path from "path";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { simpanLampiranDevice } from "@/lib/lampiran";
+import { requireRole } from "@/lib/auth";
 
 function toNullableInt(value: FormDataEntryValue | null): number | null {
   if (typeof value !== "string") return null;
@@ -31,6 +32,8 @@ function revalidateDevicePaths(deviceId: number) {
 }
 
 export async function uploadLampiran(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const deviceId = Number(formData.get("device_id"));
   const files = formData.getAll("files") as File[];
 
@@ -42,6 +45,8 @@ export async function uploadLampiran(formData: FormData) {
 }
 
 export async function hapusLampiran(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const deviceId = Number(formData.get("device_id") ?? formData.get("deviceId"));
   const fileUrl = String(formData.get("file_url") ?? formData.get("fileUrl") ?? "");
@@ -72,6 +77,8 @@ export async function hapusLampiran(formData: FormData) {
 // ==================== RIWAYAT PENGGUNA ====================
 
 export async function tambahRiwayatPengguna(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const deviceId = Number(formData.get("device_id"));
   if (!Number.isInteger(deviceId) || deviceId <= 0) {
     throw new Error("ID perangkat tidak valid.");
@@ -107,6 +114,8 @@ export async function tambahRiwayatPengguna(formData: FormData) {
 }
 
 export async function updateRiwayatPengguna(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const deviceId = Number(formData.get("device_id"));
 
@@ -154,6 +163,8 @@ export async function updateRiwayatPengguna(formData: FormData) {
 }
 
 export async function hapusRiwayatPengguna(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const deviceId = Number(formData.get("device_id"));
 
@@ -187,6 +198,8 @@ export async function hapusRiwayatPengguna(formData: FormData) {
 // ==================== RIWAYAT PENEMPATAN ====================
 
 export async function tambahRiwayatPenempatan(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const deviceId = Number(formData.get("device_id"));
   if (!Number.isInteger(deviceId) || deviceId <= 0) {
     throw new Error("ID perangkat tidak valid.");
@@ -224,6 +237,8 @@ export async function tambahRiwayatPenempatan(formData: FormData) {
 }
 
 export async function updateRiwayatPenempatan(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const deviceId = Number(formData.get("device_id"));
 
@@ -276,6 +291,8 @@ export async function updateRiwayatPenempatan(formData: FormData) {
 }
 
 export async function hapusRiwayatPenempatan(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
   const deviceId = Number(formData.get("device_id"));
 

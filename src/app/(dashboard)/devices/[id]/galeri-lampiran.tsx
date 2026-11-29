@@ -60,9 +60,11 @@ function isPdfAttachment(item: Lampiran): boolean {
 export function GaleriLampiran({
   lampiran,
   deviceId,
+  isAdmin = false,
 }: {
   lampiran: Lampiran[];
   deviceId: number;
+  isAdmin?: boolean;
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
@@ -186,25 +188,31 @@ export function GaleriLampiran({
                     <Download className="h-3.5 w-3.5" />
                   </a>
 
-                  <form
-                    action={hapusLampiran}
-                    onSubmit={(e) => {
-                      if (!confirm(`Hapus lampiran "${item.fileName}"?`)) {
-                        e.preventDefault();
-                      }
-                    }}
-                  >
-                    <input type="hidden" name="id" value={item.id} />
-                    <input type="hidden" name="device_Id" value={deviceId} />
-                    <input type="hidden" name="file_Url" value={item.fileUrl} />
-                    <button
-                      type="submit"
-                      title="Hapus lampiran"
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  {isAdmin && (
+                    <form
+                      action={hapusLampiran}
+                      onSubmit={(e) => {
+                        if (!confirm(`Hapus lampiran "${item.fileName}"?`)) {
+                          e.preventDefault();
+                        }
+                      }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </form>
+                      <input type="hidden" name="id" value={item.id} />
+                      <input type="hidden" name="device_Id" value={deviceId} />
+                      <input
+                        type="hidden"
+                        name="file_Url"
+                        value={item.fileUrl}
+                      />
+                      <button
+                        type="submit"
+                        title="Hapus lampiran"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </form>
+                  )}
                 </div>
               </div>
             </div>

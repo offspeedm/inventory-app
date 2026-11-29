@@ -7,6 +7,8 @@ import { statusColor, urgencyColor } from "@/config/ticket-fields";
 import { DetailFormUser } from "./detail-form";
 import { DeviceLinkModalTrigger } from "@/components/device-link-modal-trigger";
 import { isDeviceAktif } from "@/lib/status-filter";
+import { requireSession } from "@/lib/session";
+import { normalizeRole } from "@/lib/role";
 
 function formatTanggal(value: Date | null): string {
   if (!value) return "Sekarang";
@@ -39,7 +41,12 @@ export default async function UserDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const [session, { id }, sp] = await Promise.all([
+    requireSession(),
+    params,
+    searchParams,
+  ]);
+  const isAdmin = session.role === "Admin";
   const userId = Number(id);
 
   const backParams = new URLSearchParams();
@@ -121,15 +128,16 @@ export default async function UserDetailPage({
           email: user.email ?? "",
           noTelp: user.noTelp,
           divisi: user.divisi,
+          role: normalizeRole(user.role),
           status: user.status,
           companyId: user.companyId,
           branchId: user.branchId,
-          password: "",
         }}
         companies={companies}
         branches={branches}
         jumlahPerangkat={perangkatAktif.length}
         jumlahTiketAktif={tiketAktif}
+        isAdmin={isAdmin}
       />
 
       <div className="grid gap-6 xl:grid-cols-2">
@@ -251,12 +259,18 @@ export default async function UserDetailPage({
                     className="border-t border-slate-100 hover:bg-slate-50/60"
                   >
                     <td className="px-3 py-2.5">
-                      <Link
-                        href={`/troubleshooting/${item.id}`}
-                        className="font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                      >
-                        {item.judul}
-                      </Link>
+                      {isAdmin ? (
+                        <Link
+                          href={`/troubleshooting/${item.id}`}
+                          className="font-medium text-slate-700 hover:text-indigo-600 hover:underline"
+                        >
+                          {item.judul}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-slate-700">
+                          {item.judul}
+                        </span>
+                      )}
                       <p className="text-xs font-mono text-slate-400">
                         {item.noTiket ?? "Tanpa nomor tiket"}
                       </p>

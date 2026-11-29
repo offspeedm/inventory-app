@@ -4,9 +4,11 @@ import prisma from "@/lib/prisma";
 import { GitBranch } from "lucide-react";
 import { TabelCabang } from "./tabel-cabang";
 import { WHERE_DEVICE_AKTIF, WHERE_USER_AKTIF } from "@/lib/status-filter";
+import { requireSession } from "@/lib/session";
 
 export default async function CabangPage() {
-  const [branchesRaw, companies] = await Promise.all([
+  const [session, branchesRaw, companies] = await Promise.all([
+    requireSession(),
     prisma.branch.findMany({
       orderBy: { nama: "asc" },
       include: {
@@ -24,6 +26,8 @@ export default async function CabangPage() {
       orderBy: { nama: "asc" },
     }),
   ]);
+
+  const isAdmin = session.role === "Admin";
 
   const branches = branchesRaw.map((b) => ({
     id: b.id,
@@ -59,7 +63,11 @@ export default async function CabangPage() {
           </div>
         }
       >
-        <TabelCabang branches={branches} companies={companies} />
+        <TabelCabang
+          branches={branches}
+          companies={companies}
+          isAdmin={isAdmin}
+        />
       </Suspense>
     </div>
   );
