@@ -1,3 +1,4 @@
+// src/app/(dashboard)/devices/[id]/detail-form.tsx
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
@@ -112,6 +113,7 @@ export function DetailFormDevice({
   );
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const selectedType = deviceTypes.find((t) => t.id === Number(typeId));
   const selectedTypeName = selectedType?.nama;
@@ -192,8 +194,15 @@ export function DetailFormDevice({
 
     const formData = new FormData(e.currentTarget);
     setSaving(true);
-    await updateDevice(formData);
+    setErrorMsg(null);
+    const res = await updateDevice(formData);
     setSaving(false);
+
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+
     setSavedTick((t) => t + 1);
   }
 
@@ -259,9 +268,14 @@ export function DetailFormDevice({
                 </button>
               )}
             </div>
-            {isAdmin && savedTick > 0 && !saving && (
+            {isAdmin && savedTick > 0 && !saving && !errorMsg && (
               <p className="mt-1 text-xs text-emerald-600">
                 Perubahan tersimpan.
+              </p>
+            )}
+            {isAdmin && errorMsg && !saving && (
+              <p className="mt-1 text-xs font-medium text-red-600">
+                {errorMsg}
               </p>
             )}
           </div>

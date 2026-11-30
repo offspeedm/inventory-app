@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Pencil,
   Trash2,
@@ -87,6 +88,7 @@ export function BarisDevice({
   autoEditId,
   detailQuery = "",
   isAdmin = false,
+  onNotify,
 }: {
   device: DeviceRow;
   index: number;
@@ -97,8 +99,13 @@ export function BarisDevice({
   autoEditId?: number | null;
   detailQuery?: string;
   isAdmin?: boolean;
+  onNotify?: (type: "success" | "error", message: string) => void;
 }) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [typeId, setTypeId] = useState<string>(
     device.typeId ? String(device.typeId) : "",
   );
@@ -115,6 +122,7 @@ export function BarisDevice({
 
   function bukaEdit() {
     if (!isAdmin) return;
+    setEditError(null);
     setTypeId(device.typeId ? String(device.typeId) : "");
     setStatus(device.status);
     setCompanyId(device.companyId ? String(device.companyId) : "");
@@ -299,6 +307,7 @@ export function BarisDevice({
           {isAdmin && (
             <>
               <button
+                type="button"
                 onClick={bukaEdit}
                 title="Edit"
                 aria-label="Edit"
@@ -306,13 +315,42 @@ export function BarisDevice({
               >
                 <Pencil className="w-4 h-4" />
               </button>
-              <form action={hapusDevice}>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (deleting) return;
+                  if (
+                    !confirm(
+                      `Yakin ingin menghapus perangkat "${device.nama}"?`,
+                    )
+                  ) {
+                    return;
+                  }
+                  setDeleting(true);
+                  try {
+                    const formData = new FormData(e.currentTarget);
+                    const res = await hapusDevice(formData);
+                    if (!res.ok) {
+                      onNotify?.("error", res.error);
+                      return;
+                    }
+                    onNotify?.(
+                      "success",
+                      `Perangkat "${device.nama}" berhasil dihapus.`,
+                    );
+                    router.refresh();
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+              >
                 <input type="hidden" name="id" value={device.id} />
                 <button
                   type="submit"
+                  disabled={deleting}
                   title="Hapus"
                   aria-label="Hapus"
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 transition-colors disabled:opacity-40"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -324,7 +362,9 @@ export function BarisDevice({
         {isAdmin && editing && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 whitespace-normal">
             <div
-              onClick={() => setEditing(false)}
+              onClick={() => {
+                if (!saving) setEditing(false);
+              }}
               className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200"
             />
 
@@ -344,22 +384,46 @@ export function BarisDevice({
                   </div>
                 </div>
                 <button
+                  type="button"
+                  disabled={saving}
                   onClick={() => setEditing(false)}
                   aria-label="Tutup"
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               <form
-                action={async (formData: FormData) => {
-                  await updateDevice(formData);
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSaving(true);
+                  setEditError(null);
+                  const formData = new FormData(e.currentTarget);
+                  const res = await updateDevice(formData);
+                  if (!res.ok) {
+                    setEditError(res.error);
+                    onNotify?.("error", res.error);
+                    setSaving(false);
+                    return;
+                  }
+                  setSaving(false);
                   setEditing(false);
+                  onNotify?.(
+                    "success",
+                    `Perubahan perangkat "${device.nama}" berhasil disimpan.`,
+                  );
+                  router.refresh();
                 }}
                 className="px-6 py-5 grid gap-4"
               >
                 <input type="hidden" name="id" value={device.id} />
+
+                {editError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {editError}
+                  </div>
+                )}
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
@@ -544,16 +608,18 @@ export function BarisDevice({
                 <div className="sticky bottom-0 bg-white flex justify-end gap-2 mt-1 border-t border-slate-100 -mx-6 px-6 pt-4">
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => setEditing(false)}
-                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
+                    className="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-5 py-2 shadow-sm transition-colors"
+                    disabled={saving}
+                    className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg px-5 py-2 shadow-sm transition-colors"
                   >
-                    Simpan Perubahan
+                    {saving ? "Menyimpan…" : "Simpan Perubahan"}
                   </button>
                 </div>
               </form>

@@ -1,6 +1,8 @@
+// src/app/(dashboard)/devices/form-device.tsx
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Plus,
   X,
@@ -8,6 +10,7 @@ import {
   Upload,
   FileText,
   Image as ImageIcon,
+  CheckCircle2,
 } from "lucide-react";
 import { tambahDevice } from "./actions";
 import { getFieldsForType } from "@/config/device-fields";
@@ -39,6 +42,7 @@ export function FormDevice({
   branches: Branch[];
   users: UserOpt[];
 }) {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -49,6 +53,14 @@ export function FormDevice({
   const [userId, setUserId] = useState<string>("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!successToast) return;
+    const t = setTimeout(() => setSuccessToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [successToast]);
 
   const filteredBranches = useMemo(
     () =>
@@ -127,13 +139,39 @@ export function FormDevice({
     setBranchId("");
     setUserId("");
     setSelectedFiles([]);
+    setErrorMsg(null);
   }
 
   return (
     <>
+      {successToast && (
+        <div
+          role="status"
+          className="fixed right-5 bottom-5 z-[100] flex max-w-md items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3.5 shadow-xl"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+          <div className="min-w-0 flex-1 text-sm text-slate-700">
+            <p className="font-semibold text-emerald-700">Berhasil</p>
+            <p className="mt-0.5 leading-snug">{successToast}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessToast(null)}
+            aria-label="Tutup notifikasi"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       <div className="flex justify-end mb-4">
         <button
-          onClick={() => setOpen(true)}
+          type="button"
+          onClick={() => {
+            setErrorMsg(null);
+            setOpen(true);
+          }}
           className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all duration-200 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
         >
           <span className="flex items-center justify-center rounded-full bg-white/20 p-0.5 transition-transform duration-200 group-hover:rotate-90">
@@ -147,6 +185,7 @@ export function FormDevice({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             onClick={() => {
+              if (saving) return;
               setOpen(false);
               resetSemua();
             }}
@@ -169,12 +208,14 @@ export function FormDevice({
                 </div>
               </div>
               <button
+                type="button"
+                disabled={saving}
                 onClick={() => {
                   setOpen(false);
                   resetSemua();
                 }}
                 aria-label="Tutup"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -182,15 +223,36 @@ export function FormDevice({
 
             <form
               ref={formRef}
-              action={async (formData: FormData) => {
+              onSubmit={async (e) => {
+                e.preventDefault();
                 setSaving(true);
-                await tambahDevice(formData);
+                setErrorMsg(null);
+                const formData = new FormData(e.currentTarget);
+                const namaPerangkat = String(formData.get("nama") ?? "").trim();
+                const res = await tambahDevice(formData);
+                if (!res.ok) {
+                  setErrorMsg(res.error);
+                  setSaving(false);
+                  return;
+                }
                 resetSemua();
                 setSaving(false);
                 setOpen(false);
+                setSuccessToast(
+                  namaPerangkat
+                    ? `Perangkat "${namaPerangkat}" berhasil ditambahkan.`
+                    : "Perangkat baru berhasil ditambahkan.",
+                );
+                router.refresh();
               }}
               className="px-6 py-5 grid gap-4"
             >
+              {errorMsg && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {errorMsg}
+                </div>
+              )}
+
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -415,11 +477,12 @@ export function FormDevice({
               <div className="sticky bottom-0 bg-white flex justify-end gap-2 mt-1 border-t border-slate-100 -mx-6 px-6 pt-4">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => {
                     setOpen(false);
                     resetSemua();
                   }}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
+                  className="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
                 >
                   Batal
                 </button>

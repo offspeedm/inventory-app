@@ -1,3 +1,4 @@
+// src/app/(dashboard)/devices/[id]/riwayat-device.tsx
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
@@ -109,10 +110,12 @@ export function RiwayatPenggunaCard({
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     try {
-      if (adding) {
-        await tambahRiwayatPengguna(formData);
-      } else {
-        await updateRiwayatPengguna(formData);
+      const res = adding
+        ? await tambahRiwayatPengguna(formData)
+        : await updateRiwayatPengguna(formData);
+      if (!res.ok) {
+        alert(res.error);
+        return;
       }
       batalForm();
       router.refresh();
@@ -127,7 +130,11 @@ export function RiwayatPenggunaCard({
     const formData = new FormData();
     formData.set("id", String(id));
     formData.set("device_id", String(deviceId));
-    await hapusRiwayatPengguna(formData);
+    const res = await hapusRiwayatPengguna(formData);
+    if (!res.ok) {
+      alert(res.error);
+      return;
+    }
     if (editingId === id) batalForm();
     router.refresh();
   }
@@ -395,10 +402,12 @@ export function RiwayatPenempatanCard({
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     try {
-      if (adding) {
-        await tambahRiwayatPenempatan(formData);
-      } else {
-        await updateRiwayatPenempatan(formData);
+      const res = adding
+        ? await tambahRiwayatPenempatan(formData)
+        : await updateRiwayatPenempatan(formData);
+      if (!res.ok) {
+        alert(res.error);
+        return;
       }
       batalForm();
       router.refresh();
@@ -413,7 +422,11 @@ export function RiwayatPenempatanCard({
     const formData = new FormData();
     formData.set("id", String(id));
     formData.set("device_id", String(deviceId));
-    await hapusRiwayatPenempatan(formData);
+    const res = await hapusRiwayatPenempatan(formData);
+    if (!res.ok) {
+      alert(res.error);
+      return;
+    }
     if (editingId === id) batalForm();
     router.refresh();
   }

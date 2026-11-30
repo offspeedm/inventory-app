@@ -13,6 +13,8 @@ import {
   Check,
   SlidersHorizontal,
   ChevronDown,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 import { BarisUser } from "./baris-user";
 import { PaginationBar } from "@/components/pagination-bar";
@@ -75,6 +77,25 @@ export function TabelUser({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const duration = toast.type === "error" ? 8000 : 4000;
+    const t = setTimeout(() => setToast(null), duration);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const handleNotify = useCallback(
+    (type: "success" | "error", message: string) => {
+      setToast({ type, message });
+    },
+    [],
+  );
 
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>(() =>
@@ -387,6 +408,46 @@ export function TabelUser({
 
   return (
     <div className="space-y-3">
+      {/* ================= FLOATING TOAST NOTIFIKASI ================= */}
+      {toast && (
+        <div
+          role={toast.type === "error" ? "alert" : "status"}
+          className={
+            "fixed right-5 bottom-5 z-[100] flex max-w-md items-start gap-3 rounded-2xl border bg-white px-4 py-3.5 shadow-2xl transition-all " +
+            (toast.type === "error"
+              ? "border-red-200 ring-1 ring-red-100"
+              : "border-emerald-200 ring-1 ring-emerald-100")
+          }
+        >
+          {toast.type === "error" ? (
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+          )}
+          <div className="min-w-0 flex-1 text-sm">
+            <p
+              className={
+                "font-semibold " +
+                (toast.type === "error" ? "text-red-700" : "text-emerald-700")
+              }
+            >
+              {toast.type === "error" ? "Tindakan Ditolak" : "Berhasil"}
+            </p>
+            <p className="mt-0.5 leading-snug text-slate-700">
+              {toast.message}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Tutup notifikasi"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* ================= FILTER SLICER DROPDOWN CARD ================= */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div
@@ -677,6 +738,7 @@ export function TabelUser({
                     autoEditId={autoEditId}
                     detailQuery={detailQuery}
                     isAdmin={isAdmin}
+                    onNotify={handleNotify}
                   />
                 ))
               )}

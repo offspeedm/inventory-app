@@ -1,11 +1,17 @@
 // src/app/(dashboard)/devices/actions.ts
 "use server";
 
+import fs from "fs/promises";
+import path from "path";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { simpanLampiranDevice } from "@/lib/lampiran";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
 import { requireRole } from "@/lib/auth";
+
+export type DeviceActionResult =
+  | { ok: true }
+  | { ok: false; error: string };
 
 function toNullableInt(value: FormDataEntryValue | null): number | null {
   if (typeof value !== "string") return null;
@@ -39,7 +45,10 @@ function bacaForm(formData: FormData) {
     tipe: toNullableString(formData.get("tipe")),
     keterangan: toNullableString(formData.get("keterangan")),
     serialNumber: toNullableString(formData.get("serial_number")),
-    hargaBeli: hargaBeli !== null && Number.isFinite(hargaBeli) ? hargaBeli : null,
+    hargaBeli:
+      hargaBeli !== null && Number.isFinite(hargaBeli) && hargaBeli >= 0
+        ? hargaBeli
+        : null,
     status: String(formData.get("status") ?? "Aktif").trim() || "Aktif",
     tglBeli: toNullableDate(formData.get("tgl_beli")),
     typeId: toNullableInt(formData.get("type_id")),
@@ -51,11 +60,15 @@ function bacaForm(formData: FormData) {
 
 function kumpulkanAtribut(
   formData: FormData,
-  deviceId: number
+  deviceId: number,
 ): { deviceId: number; key: string; value: string }[] {
   const hasil: { deviceId: number; key: string; value: string }[] = [];
   for (const [key, value] of formData.entries()) {
-    if (key.startsWith("attr_") && typeof value === "string" && value.trim() !== "") {
+    if (
+      key.startsWith("attr_") &&
+      typeof value === "string" &&
+      value.trim() !== ""
+    ) {
       hasil.push({
         deviceId,
         key: key.slice(5),
@@ -72,225 +85,440 @@ function ambilFiles(formData: FormData): File[] {
     .filter((value): value is File => value instanceof File && value.size > 0);
 }
 
-export async function tambahDevice(formData: FormData) {
-  await requireRole(["Admin"]);
+async function validasiReferensi(data: {
+  companyId: number | null;
+  branchId: number | null;
+  userId: number | null;
+}): Promise<{ branchId: number | null; error?: string }> {
+  let branchId = data.branchId;
 
-  const dataBaru = bacaForm(formData);
-
-  if (!dataBaru.nama) {
-    throw new Error("Nama perangkat wajib diisi.");
-  }
-
-  const kodeInventaris = await generateKodeInventaris(
-    dataBaru.typeId,
-    dataBaru.companyId,
-    dataBaru.tglBeli
-  );
-
-  const waktuSekarang = new Date();
-
-  const device = await prisma.$transaction(async (tx) => {
-    const created = await tx.device.create({
-      data: {
-        ...dataBaru,
-        kodeInventaris,
-      },
+  if (!data.companyId) {
+    branchId = null;
+  } else if (branchId) {
+    const validBranch = await prisma.branch.findFirst({
+      where: { id: branchId, companyId: data.companyId },
+      select: { id: true },
     });
-
-    const atribut = kumpulkanAtribut(formData, created.id);
-    if (atribut.length > 0) {
-      await tx.deviceAttribute.createMany({ data: atribut });
-    }
-
-    if (dataBaru.userId !== null) {
-      await tx.deviceAssignment.create({
-        data: {
-          deviceId: created.id,
-          userId: dataBaru.userId,
-          tglMulai: waktuSekarang,
-        },
-      });
-    }
-
-    if (dataBaru.companyId !== null || dataBaru.branchId !== null) {
-      await tx.devicePlacement.create({
-        data: {
-          deviceId: created.id,
-          companyId: dataBaru.companyId,
-          branchId: dataBaru.branchId,
-          tglMulai: waktuSekarang,
-        },
-      });
-    }
-
-    return created;
-  });
-
-  const files = ambilFiles(formData);
-  if (files.length > 0) {
-    await simpanLampiranDevice(device.id, files);
+    if (!validBranch) branchId = null;
   }
 
+  if (data.userId) {
+    const userExists = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { id: true },
+    });
+    if (!userExists) {
+      return { branchId, error: "User yang dipilih tidak ditemukan." };
+    }
+  }
+
+  return { branchId };
+}
+
+function revalidateDevicePaths(
+  deviceId?: number,
+  userIds: (number | null | undefined)[] = [],
+) {
   revalidatePath("/devices");
-  revalidatePath(`/devices/${device.id}`);
+  if (deviceId) revalidatePath(`/devices/${deviceId}`);
   revalidatePath("/users");
-  if (dataBaru.userId) revalidatePath(`/users/${dataBaru.userId}`);
+  for (const uid of new Set(userIds)) {
+    if (uid) revalidatePath(`/users/${uid}`);
+  }
   revalidatePath("/dashboard");
   revalidatePath("/report");
 }
 
-export async function updateDevice(formData: FormData) {
-  await requireRole(["Admin"]);
-
-  const id = Number(formData.get("id"));
-
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error("ID perangkat tidak valid.");
+export async function tambahDevice(
+  formData: FormData,
+): Promise<DeviceActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
   }
 
   const dataBaru = bacaForm(formData);
 
   if (!dataBaru.nama) {
-    throw new Error("Nama perangkat wajib diisi.");
+    return { ok: false, error: "Nama perangkat wajib diisi." };
   }
 
-  const atribut = kumpulkanAtribut(formData, id);
-  const waktuPerubahan = new Date();
+  try {
+    if (dataBaru.serialNumber) {
+      const duplikatSn = await prisma.device.findFirst({
+        where: {
+          serialNumber: { equals: dataBaru.serialNumber, mode: "insensitive" },
+        },
+        select: { id: true, nama: true },
+      });
+      if (duplikatSn) {
+        return {
+          ok: false,
+          error: `Serial number "${dataBaru.serialNumber}" sudah terdaftar pada perangkat ${duplikatSn.nama}.`,
+        };
+      }
+    }
 
-  const existingDevice = await prisma.device.findUnique({
-    where: { id },
-    select: { kodeInventaris: true, userId: true },
-  });
+    const ref = await validasiReferensi(dataBaru);
+    if (ref.error) {
+      return { ok: false, error: ref.error };
+    }
+    dataBaru.branchId = ref.branchId;
 
-  const kodeInventarisBaru =
-    existingDevice && !existingDevice.kodeInventaris
+    const kodeInventaris = await generateKodeInventaris(
+      dataBaru.typeId,
+      dataBaru.companyId,
+      dataBaru.tglBeli,
+    );
+
+    const waktuSekarang = new Date();
+
+    const device = await prisma.$transaction(async (tx) => {
+      const created = await tx.device.create({
+        data: {
+          ...dataBaru,
+          kodeInventaris,
+        },
+      });
+
+      const atribut = kumpulkanAtribut(formData, created.id);
+      if (atribut.length > 0) {
+        await tx.deviceAttribute.createMany({ data: atribut });
+      }
+
+      if (dataBaru.userId !== null) {
+        await tx.deviceAssignment.create({
+          data: {
+            deviceId: created.id,
+            userId: dataBaru.userId,
+            tglMulai: waktuSekarang,
+          },
+        });
+      }
+
+      if (dataBaru.companyId !== null || dataBaru.branchId !== null) {
+        await tx.devicePlacement.create({
+          data: {
+            deviceId: created.id,
+            companyId: dataBaru.companyId,
+            branchId: dataBaru.branchId,
+            tglMulai: waktuSekarang,
+          },
+        });
+      }
+
+      return created;
+    });
+
+    const files = ambilFiles(formData);
+    if (files.length > 0) {
+      try {
+        await simpanLampiranDevice(device.id, files);
+      } catch (uploadErr) {
+        console.error("Error simpanLampiranDevice (tambah):", uploadErr);
+        revalidateDevicePaths(device.id, [dataBaru.userId]);
+        return {
+          ok: false,
+          error:
+            "Perangkat berhasil disimpan, tetapi gagal mengunggah lampiran file.",
+        };
+      }
+    }
+
+    revalidateDevicePaths(device.id, [dataBaru.userId]);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error tambahDevice:", error);
+    const prismaCode = (error as { code?: string })?.code;
+    if (prismaCode === "P2002") {
+      return {
+        ok: false,
+        error: "Kode inventaris atau serial number sudah terdaftar.",
+      };
+    }
+    return { ok: false, error: "Gagal menambahkan perangkat baru." };
+  }
+}
+
+export async function updateDevice(
+  formData: FormData,
+): Promise<DeviceActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
+  const id = toNullableInt(formData.get("id"));
+  if (!id) {
+    return { ok: false, error: "ID perangkat tidak valid." };
+  }
+
+  const dataBaru = bacaForm(formData);
+  if (!dataBaru.nama) {
+    return { ok: false, error: "Nama perangkat wajib diisi." };
+  }
+
+  try {
+    if (dataBaru.serialNumber) {
+      const duplikatSn = await prisma.device.findFirst({
+        where: {
+          id: { not: id },
+          serialNumber: { equals: dataBaru.serialNumber, mode: "insensitive" },
+        },
+        select: { id: true, nama: true },
+      });
+      if (duplikatSn) {
+        return {
+          ok: false,
+          error: `Serial number "${dataBaru.serialNumber}" sudah digunakan oleh perangkat ${duplikatSn.nama}.`,
+        };
+      }
+    }
+
+    const ref = await validasiReferensi(dataBaru);
+    if (ref.error) {
+      return { ok: false, error: ref.error };
+    }
+    dataBaru.branchId = ref.branchId;
+
+    const atribut = kumpulkanAtribut(formData, id);
+    const waktuPerubahan = new Date();
+
+    const existingDevice = await prisma.device.findUnique({
+      where: { id },
+      select: { kodeInventaris: true, userId: true },
+    });
+
+    if (!existingDevice) {
+      return { ok: false, error: "Perangkat tidak ditemukan." };
+    }
+
+    const kodeInventarisBaru = !existingDevice.kodeInventaris
       ? await generateKodeInventaris(
           dataBaru.typeId,
           dataBaru.companyId,
-          dataBaru.tglBeli
+          dataBaru.tglBeli,
         )
       : undefined;
 
-  await prisma.$transaction(async (tx) => {
-    const dataLama = await tx.device.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        userId: true,
-        companyId: true,
-        branchId: true,
-        status: true,
-      },
-    });
-
-    if (!dataLama) {
-      throw new Error("Perangkat tidak ditemukan.");
-    }
-
-    const userBerubah = dataLama.userId !== dataBaru.userId;
-    const userDikosongkan = dataLama.userId !== null && dataBaru.userId === null;
-    const statusFinal =
-      userDikosongkan && dataBaru.status === dataLama.status
-        ? "Available"
-        : dataBaru.status;
-
-    const perusahaanBerubah = dataLama.companyId !== dataBaru.companyId;
-    const cabangBerubah = dataLama.branchId !== dataBaru.branchId;
-    const penempatanBerubah = perusahaanBerubah || cabangBerubah;
-
-    const statusMenutupRiwayat = new Set(["Rusak", "Hilang"]);
-    const statusLamaMenutup = statusMenutupRiwayat.has(dataLama.status);
-    const statusBaruMenutup = statusMenutupRiwayat.has(statusFinal);
-    const mulaiDitutup = !statusLamaMenutup && statusBaruMenutup;
-    const kembaliAktif = statusLamaMenutup && !statusBaruMenutup;
-
-    await tx.device.update({
-      where: { id },
-      data: {
-        ...dataBaru,
-        status: statusFinal,
-        ...(kodeInventarisBaru !== undefined
-          ? { kodeInventaris: kodeInventarisBaru }
-          : {}),
-      },
-    });
-
-    if (userBerubah || mulaiDitutup) {
-      await tx.deviceAssignment.updateMany({
-        where: { deviceId: id, tglSelesai: null },
-        data: { tglSelesai: waktuPerubahan },
-      });
-    }
-
-    const perluBukaRiwayatUser =
-      !statusBaruMenutup && (userBerubah || kembaliAktif) && dataBaru.userId !== null;
-
-    if (perluBukaRiwayatUser) {
-      await tx.deviceAssignment.create({
-        data: {
-          deviceId: id,
-          userId: dataBaru.userId,
-          tglMulai: waktuPerubahan,
+    await prisma.$transaction(async (tx) => {
+      const dataLama = await tx.device.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          userId: true,
+          companyId: true,
+          branchId: true,
+          status: true,
         },
       });
-    }
 
-    if (penempatanBerubah || mulaiDitutup) {
-      await tx.devicePlacement.updateMany({
-        where: { deviceId: id, tglSelesai: null },
-        data: { tglSelesai: waktuPerubahan },
-      });
-    }
+      if (!dataLama) {
+        throw new Error("NOT_FOUND");
+      }
 
-    const perluBukaPenempatan =
-      !statusBaruMenutup &&
-      (penempatanBerubah || kembaliAktif) &&
-      (dataBaru.companyId !== null || dataBaru.branchId !== null);
+      const userBerubah = dataLama.userId !== dataBaru.userId;
+      const userDikosongkan =
+        dataLama.userId !== null && dataBaru.userId === null;
+      const statusFinal =
+        userDikosongkan && dataBaru.status === dataLama.status
+          ? "Available"
+          : dataBaru.status;
 
-    if (perluBukaPenempatan) {
-      await tx.devicePlacement.create({
+      const perusahaanBerubah = dataLama.companyId !== dataBaru.companyId;
+      const cabangBerubah = dataLama.branchId !== dataBaru.branchId;
+      const penempatanBerubah = perusahaanBerubah || cabangBerubah;
+
+      const statusMenutupRiwayat = new Set(["Rusak", "Hilang"]);
+      const statusLamaMenutup = statusMenutupRiwayat.has(dataLama.status);
+      const statusBaruMenutup = statusMenutupRiwayat.has(statusFinal);
+      const mulaiDitutup = !statusLamaMenutup && statusBaruMenutup;
+      const kembaliAktif = statusLamaMenutup && !statusBaruMenutup;
+
+      await tx.device.update({
+        where: { id },
         data: {
-          deviceId: id,
-          companyId: dataBaru.companyId,
-          branchId: dataBaru.branchId,
-          tglMulai: waktuPerubahan,
+          ...dataBaru,
+          status: statusFinal,
+          ...(kodeInventarisBaru !== undefined
+            ? { kodeInventaris: kodeInventarisBaru }
+            : {}),
         },
       });
+
+      if (userBerubah || mulaiDitutup) {
+        await tx.deviceAssignment.updateMany({
+          where: { deviceId: id, tglSelesai: null },
+          data: { tglSelesai: waktuPerubahan },
+        });
+      }
+
+      const perluBukaRiwayatUser =
+        !statusBaruMenutup &&
+        (userBerubah || kembaliAktif) &&
+        dataBaru.userId !== null;
+
+      if (perluBukaRiwayatUser) {
+        await tx.deviceAssignment.create({
+          data: {
+            deviceId: id,
+            userId: dataBaru.userId,
+            tglMulai: waktuPerubahan,
+          },
+        });
+      }
+
+      if (penempatanBerubah || mulaiDitutup) {
+        await tx.devicePlacement.updateMany({
+          where: { deviceId: id, tglSelesai: null },
+          data: { tglSelesai: waktuPerubahan },
+        });
+      }
+
+      const perluBukaPenempatan =
+        !statusBaruMenutup &&
+        (penempatanBerubah || kembaliAktif) &&
+        (dataBaru.companyId !== null || dataBaru.branchId !== null);
+
+      if (perluBukaPenempatan) {
+        await tx.devicePlacement.create({
+          data: {
+            deviceId: id,
+            companyId: dataBaru.companyId,
+            branchId: dataBaru.branchId,
+            tglMulai: waktuPerubahan,
+          },
+        });
+      }
+
+      await tx.deviceAttribute.deleteMany({ where: { deviceId: id } });
+
+      if (atribut.length > 0) {
+        await tx.deviceAttribute.createMany({ data: atribut });
+      }
+    });
+
+    const files = ambilFiles(formData);
+    if (files.length > 0) {
+      try {
+        await simpanLampiranDevice(id, files);
+      } catch (uploadErr) {
+        console.error("Error simpanLampiranDevice (update):", uploadErr);
+        revalidateDevicePaths(id, [existingDevice.userId, dataBaru.userId]);
+        return {
+          ok: false,
+          error:
+            "Perubahan perangkat tersimpan, tetapi gagal mengunggah lampiran baru.",
+        };
+      }
     }
 
-    await tx.deviceAttribute.deleteMany({ where: { deviceId: id } });
-
-    if (atribut.length > 0) {
-      await tx.deviceAttribute.createMany({ data: atribut });
+    revalidateDevicePaths(id, [existingDevice.userId, dataBaru.userId]);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error updateDevice:", error);
+    if (error instanceof Error && error.message === "NOT_FOUND") {
+      return { ok: false, error: "Perangkat tidak ditemukan." };
     }
-  });
-
-  const files = ambilFiles(formData);
-  if (files.length > 0) {
-    await simpanLampiranDevice(id, files);
+    const prismaCode = (error as { code?: string })?.code;
+    if (prismaCode === "P2002") {
+      return {
+        ok: false,
+        error: "Serial number atau kode inventaris sudah digunakan.",
+      };
+    }
+    return { ok: false, error: "Gagal menyimpan perubahan perangkat." };
   }
-
-  revalidatePath("/devices");
-  revalidatePath(`/devices/${id}`);
-  revalidatePath("/users");
-  if (existingDevice?.userId) revalidatePath(`/users/${existingDevice.userId}`);
-  if (dataBaru.userId) revalidatePath(`/users/${dataBaru.userId}`);
-  revalidatePath("/dashboard");
-  revalidatePath("/report");
 }
 
-export async function hapusDevice(formData: FormData) {
-  await requireRole(["Admin"]);
-
-  const id = Number(formData.get("id"));
-
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error("ID perangkat tidak valid.");
+export async function hapusDevice(
+  formData: FormData,
+): Promise<DeviceActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
   }
 
-  await prisma.device.delete({ where: { id } });
+  const id = toNullableInt(formData.get("id"));
+  if (!id) {
+    return { ok: false, error: "ID perangkat tidak valid." };
+  }
 
-  revalidatePath("/devices");
-  revalidatePath("/dashboard");
-  revalidatePath("/report");
+  try {
+    const target = await prisma.device.findUnique({
+      where: { id },
+      select: {
+        nama: true,
+        user: { select: { nama: true } },
+        attachments: { select: { fileUrl: true } },
+        _count: {
+          select: {
+            assignments: true,
+            tickets: true,
+          },
+        },
+      },
+    });
+
+    if (!target) {
+      return { ok: false, error: "Perangkat tidak ditemukan." };
+    }
+
+    const relasi: string[] = [];
+    if (target.user) {
+      relasi.push(`sedang digunakan oleh ${target.user.nama}`);
+    }
+    if (target._count.assignments > 0) {
+      relasi.push(`${target._count.assignments} riwayat pemakaian user`);
+    }
+    if (target._count.tickets > 0) {
+      relasi.push(`${target._count.tickets} tiket troubleshooting`);
+    }
+
+    if (relasi.length > 0) {
+      return {
+        ok: false,
+        error: `Perangkat "${target.nama}" tidak dapat dihapus karena masih terkait dengan ${relasi.join(", ")}. Lepaskan penugasan user atau ubah status menjadi Rusak/Hilang sebagai arsip.`,
+      };
+    }
+
+    await prisma.device.delete({ where: { id } });
+
+    const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
+    for (const att of target.attachments) {
+      if (att.fileUrl.startsWith("/uploads/")) {
+        const parts = att.fileUrl.split("/").filter(Boolean);
+        const resolvedPath = path.resolve(process.cwd(), "public", ...parts);
+        if (resolvedPath.startsWith(uploadsRoot + path.sep)) {
+          await fs.unlink(resolvedPath).catch(() => {});
+        }
+      }
+    }
+
+    revalidateDevicePaths(undefined, []);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error hapusDevice:", error);
+    const prismaCode = (error as { code?: string })?.code;
+    if (prismaCode === "P2003") {
+      return {
+        ok: false,
+        error:
+          "Perangkat tidak dapat dihapus karena masih terhubung dengan data lain. Ubah status menjadi Rusak/Hilang saja.",
+      };
+    }
+    return { ok: false, error: "Gagal menghapus perangkat." };
+  }
 }

@@ -1,13 +1,8 @@
 // src/middleware.ts
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import { decrypt, normalizeRole } from '@/lib/session'
-
-const ADMIN_ONLY_ROUTES = [
-  '/troubleshooting',
-  '/jenis-devices',
-  '/import',
-]
+import { decrypt } from '@/lib/session'
+import { canAccessPath } from '@/lib/role'
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -28,15 +23,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
 
-    const role = normalizeRole(session?.role)
-    if (role !== 'Admin') {
-      const isRestricted = ADMIN_ONLY_ROUTES.some(
-        (route) => pathname === route || pathname.startsWith(`${route}/`)
-      )
-
-      if (isRestricted) {
-        return NextResponse.redirect(new URL('/dashboard', request.url))
-      }
+    if (!canAccessPath(session?.role, pathname)) {
+      return NextResponse.redirect(new URL('/dashboard', request.url))
     }
   } catch (error) {
     if (!isAuthPage) {

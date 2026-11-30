@@ -1,22 +1,65 @@
+// src/app/(dashboard)/perusahaan/form-perusahaan.tsx
 "use client";
 
-import { useRef, useState } from "react";
-import { Plus, X, Building2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Plus, X, Building2, CheckCircle2 } from "lucide-react";
 import { tambahPerusahaan } from "./actions";
 
 export function FormPerusahaan() {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!successToast) return;
+    const t = setTimeout(() => setSuccessToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [successToast]);
 
   const inputClass =
     "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500";
 
+  function tutupModal() {
+    if (saving) return;
+    formRef.current?.reset();
+    setErrorMsg(null);
+    setOpen(false);
+  }
+
   return (
     <>
+      {successToast && (
+        <div
+          role="status"
+          className="fixed right-5 bottom-5 z-[100] flex max-w-md items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3.5 shadow-xl"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+          <div className="min-w-0 flex-1 text-sm text-slate-700">
+            <p className="font-semibold text-emerald-700">Berhasil</p>
+            <p className="mt-0.5 leading-snug">{successToast}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessToast(null)}
+            aria-label="Tutup notifikasi"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       <div className="flex justify-end mb-4">
         <button
-          onClick={() => setOpen(true)}
+          type="button"
+          onClick={() => {
+            setErrorMsg(null);
+            setOpen(true);
+          }}
           className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all duration-200 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
         >
           <span className="flex items-center justify-center rounded-full bg-white/20 p-0.5 transition-transform duration-200 group-hover:rotate-90">
@@ -29,7 +72,7 @@ export function FormPerusahaan() {
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            onClick={() => setOpen(false)}
+            onClick={tutupModal}
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200"
           />
 
@@ -43,13 +86,17 @@ export function FormPerusahaan() {
                   <h2 className="text-base font-semibold text-slate-800 leading-tight">
                     Tambah Perusahaan
                   </h2>
-                  <p className="text-xs text-slate-400">Isi informasi perusahaan baru</p>
+                  <p className="text-xs text-slate-400">
+                    Isi informasi perusahaan baru
+                  </p>
                 </div>
               </div>
               <button
-                onClick={() => setOpen(false)}
+                type="button"
+                disabled={saving}
+                onClick={tutupModal}
                 aria-label="Tutup"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -57,15 +104,38 @@ export function FormPerusahaan() {
 
             <form
               ref={formRef}
-              action={async (formData: FormData) => {
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (saving) return;
                 setSaving(true);
-                await tambahPerusahaan(formData);
-                formRef.current?.reset();
+                setErrorMsg(null);
+                const formData = new FormData(e.currentTarget);
+                const namaPerusahaan = String(
+                  formData.get("nama") ?? "",
+                ).trim();
+                const res = await tambahPerusahaan(formData);
                 setSaving(false);
+                if (!res.ok) {
+                  setErrorMsg(res.error);
+                  return;
+                }
+                formRef.current?.reset();
                 setOpen(false);
+                setSuccessToast(
+                  namaPerusahaan
+                    ? `Perusahaan "${namaPerusahaan}" berhasil ditambahkan.`
+                    : "Perusahaan baru berhasil ditambahkan.",
+                );
+                router.refresh();
               }}
               className="px-6 py-5 grid gap-4"
             >
+              {errorMsg && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  {errorMsg}
+                </div>
+              )}
+
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -93,7 +163,8 @@ export function FormPerusahaan() {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Alamat <span className="text-slate-400 font-normal">(opsional)</span>
+                  Alamat{" "}
+                  <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
                 <textarea
                   name="alamat"
@@ -105,16 +176,22 @@ export function FormPerusahaan() {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  No. Telepon <span className="text-slate-400 font-normal">(opsional)</span>
+                  No. Telepon{" "}
+                  <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
-                <input name="no_telp" placeholder="mis. 021-1234567" className={inputClass} />
+                <input
+                  name="no_telp"
+                  placeholder="mis. 021-1234567"
+                  className={inputClass}
+                />
               </div>
 
               <div className="flex justify-end gap-2 mt-1 border-t border-slate-100 -mx-6 px-6 pt-4">
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
+                  disabled={saving}
+                  onClick={tutupModal}
+                  className="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
                 >
                   Batal
                 </button>

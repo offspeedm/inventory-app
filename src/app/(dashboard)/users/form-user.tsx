@@ -1,8 +1,9 @@
 // src/app/(dashboard)/users/form-user.tsx
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Plus, X, UserPlus, Eye, EyeOff } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Plus, X, UserPlus, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { tambahUser } from "./actions";
 import { SearchableSelect } from "@/components/searchable-select";
 
@@ -16,7 +17,6 @@ const DIVISI = [
   "Finance - Accounting",
   "Billing",
   "IT-CI-BD",
-  "Messenger",
   "Management",
   "Sales",
 ];
@@ -33,6 +33,7 @@ export function FormUser({
   companies: Company[];
   branches: Branch[];
 }) {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState(false);
   const [divisi, setDivisi] = useState<string>("Others");
@@ -41,7 +42,14 @@ export function FormUser({
   const [branchId, setBranchId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (!successToast) return;
+    const t = setTimeout(() => setSuccessToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [successToast]);
 
   const divisiOptions = useMemo(
     () => DIVISI.map((s) => ({ value: s, label: s })),
@@ -75,8 +83,30 @@ export function FormUser({
 
   return (
     <>
+      {successToast && (
+        <div
+          role="status"
+          className="fixed right-5 bottom-5 z-[100] flex max-w-md items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3.5 shadow-xl"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+          <div className="min-w-0 flex-1 text-sm text-slate-700">
+            <p className="font-semibold text-emerald-700">Berhasil</p>
+            <p className="mt-0.5 leading-snug">{successToast}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessToast(null)}
+            aria-label="Tutup notifikasi"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       <div className="flex justify-end mb-4">
         <button
+          type="button"
           onClick={() => {
             setErrorMsg(null);
             setOpen(true);
@@ -94,6 +124,7 @@ export function FormUser({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             onClick={() => {
+              if (saving) return;
               setOpen(false);
               resetSemua();
             }}
@@ -116,12 +147,14 @@ export function FormUser({
                 </div>
               </div>
               <button
+                type="button"
+                disabled={saving}
                 onClick={() => {
                   setOpen(false);
                   resetSemua();
                 }}
                 aria-label="Tutup"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -129,9 +162,12 @@ export function FormUser({
 
             <form
               ref={formRef}
-              action={async (formData: FormData) => {
+              onSubmit={async (e) => {
+                e.preventDefault();
                 setSaving(true);
                 setErrorMsg(null);
+                const formData = new FormData(e.currentTarget);
+                const namaUser = String(formData.get("nama") ?? "").trim();
                 const res = await tambahUser(formData);
                 setSaving(false);
                 if (!res.ok) {
@@ -140,6 +176,12 @@ export function FormUser({
                 }
                 resetSemua();
                 setOpen(false);
+                setSuccessToast(
+                  namaUser
+                    ? `User "${namaUser}" berhasil ditambahkan.`
+                    : "User baru berhasil ditambahkan.",
+                );
+                router.refresh();
               }}
               className="px-6 py-5 grid gap-4"
             >
@@ -281,11 +323,12 @@ export function FormUser({
               <div className="sticky bottom-0 bg-white flex justify-end gap-2 mt-1 border-t border-slate-100 -mx-6 px-6 pt-4">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => {
                     setOpen(false);
                     resetSemua();
                   }}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
+                  className="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
                 >
                   Batal
                 </button>

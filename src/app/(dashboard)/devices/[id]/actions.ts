@@ -1,3 +1,4 @@
+// src/app/(dashboard)/devices/[id]/actions.ts
 "use server";
 
 import fs from "fs/promises";
@@ -6,6 +7,10 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { simpanLampiranDevice } from "@/lib/lampiran";
 import { requireRole } from "@/lib/auth";
+
+export type DetailActionResult =
+  | { ok: true }
+  | { ok: false; error: string };
 
 function toNullableInt(value: FormDataEntryValue | null): number | null {
   if (typeof value !== "string") return null;
@@ -31,297 +36,487 @@ function revalidateDevicePaths(deviceId: number) {
   revalidatePath("/report");
 }
 
-export async function uploadLampiran(formData: FormData) {
-  await requireRole(["Admin"]);
-
-  const deviceId = Number(formData.get("device_id"));
-  const files = formData.getAll("files") as File[];
-
-  if (!deviceId || files.length === 0) return;
-
-  await simpanLampiranDevice(deviceId, files);
-
-  revalidatePath(`/devices/${deviceId}`);
-}
-
-export async function hapusLampiran(formData: FormData) {
-  await requireRole(["Admin"]);
-
-  const id = Number(formData.get("id"));
-  const deviceId = Number(formData.get("device_id") ?? formData.get("deviceId"));
-  const fileUrl = String(formData.get("file_url") ?? formData.get("fileUrl") ?? "");
-
+export async function uploadLampiran(
+  formData: FormData,
+): Promise<DetailActionResult> {
   try {
-    if (fileUrl.startsWith("/uploads/")) {
-      const parts = fileUrl.split("/").filter(Boolean);
-      const filePath = path.join(process.cwd(), "public", ...parts);
-
-      await fs.unlink(filePath).catch((e) => {
-        console.error(
-          "File fisik tidak ditemukan atau sudah terhapus:",
-          e.message,
-        );
-      });
-    }
-  } catch (e) {
-    console.error("Gagal memproses penghapusan file lokal:", e);
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
   }
 
-  await prisma.deviceAttachment.delete({ where: { id } });
+  const deviceId = toNullableInt(formData.get("device_id"));
+  const files = formData
+    .getAll("files")
+    .filter((f): f is File => f instanceof File && f.size > 0);
 
-  if (deviceId > 0) {
-    revalidatePath(`/devices/${deviceId}`);
+  if (!deviceId) {
+    return { ok: false, error: "ID perangkat tidak valid." };
+  }
+  if (files.length === 0) {
+    return { ok: false, error: "Pilih minimal satu file untuk diunggah." };
+  }
+
+  try {
+    await simpanLampiranDevice(deviceId, files);
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error uploadLampiran:", error);
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal mengunggah lampiran.",
+    };
+  }
+}
+
+export async function hapusLampiran(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
+  const id = toNullableInt(formData.get("id"));
+  if (!id) {
+    return { ok: false, error: "ID lampiran tidak valid." };
+  }
+
+  try {
+    const attachment = await prisma.deviceAttachment.findUnique({
+      where: { id },
+      select: { id: true, deviceId: true, fileUrl: true },
+    });
+
+    if (!attachment) {
+      return { ok: false, error: "Lampiran tidak ditemukan." };
+    }
+
+    if (attachment.fileUrl.startsWith("/uploads/")) {
+      const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
+      const parts = attachment.fileUrl.split("/").filter(Boolean);
+      const resolvedPath = path.resolve(process.cwd(), "public", ...parts);
+
+      if (resolvedPath.startsWith(uploadsRoot + path.sep)) {
+        await fs.unlink(resolvedPath).catch((e) => {
+          console.error(
+            "File fisik tidak ditemukan atau sudah terhapus:",
+            e.message,
+          );
+        });
+      }
+    }
+
+    await prisma.deviceAttachment.delete({ where: { id } });
+
+    revalidateDevicePaths(attachment.deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error hapusLampiran:", error);
+    return { ok: false, error: "Gagal menghapus lampiran." };
   }
 }
 
 // ==================== RIWAYAT PENGGUNA ====================
 
-export async function tambahRiwayatPengguna(formData: FormData) {
-  await requireRole(["Admin"]);
+export async function tambahRiwayatPengguna(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
 
-  const deviceId = Number(formData.get("device_id"));
-  if (!Number.isInteger(deviceId) || deviceId <= 0) {
-    throw new Error("ID perangkat tidak valid.");
+  const deviceId = toNullableInt(formData.get("device_id"));
+  if (!deviceId) {
+    return { ok: false, error: "ID perangkat tidak valid." };
   }
 
   const userId = toNullableInt(formData.get("user_id"));
   const tglMulai = toNullableDate(formData.get("tgl_mulai")) ?? new Date();
   const tglSelesai = toNullableDate(formData.get("tgl_selesai"));
 
-  await prisma.$transaction(async (tx) => {
-    if (tglSelesai === null) {
-      await tx.deviceAssignment.updateMany({
-        where: { deviceId, tglSelesai: null },
-        data: { tglSelesai: tglMulai },
-      });
-      await tx.device.update({
-        where: { id: deviceId },
-        data: { userId },
-      });
-    }
+  if (tglSelesai && tglSelesai < tglMulai) {
+    return {
+      ok: false,
+      error: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.",
+    };
+  }
 
-    await tx.deviceAssignment.create({
-      data: {
-        deviceId,
-        userId,
-        tglMulai,
-        tglSelesai,
-      },
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (tglSelesai === null) {
+        await tx.deviceAssignment.updateMany({
+          where: { deviceId, tglSelesai: null },
+          data: { tglSelesai: tglMulai },
+        });
+        await tx.device.update({
+          where: { id: deviceId },
+          data: { userId },
+        });
+      }
+
+      await tx.deviceAssignment.create({
+        data: {
+          deviceId,
+          userId,
+          tglMulai,
+          tglSelesai,
+        },
+      });
     });
-  });
 
-  revalidateDevicePaths(deviceId);
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error tambahRiwayatPengguna:", error);
+    return { ok: false, error: "Gagal menambahkan riwayat pengguna." };
+  }
 }
 
-export async function updateRiwayatPengguna(formData: FormData) {
-  await requireRole(["Admin"]);
+export async function updateRiwayatPengguna(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
 
-  const id = Number(formData.get("id"));
-  const deviceId = Number(formData.get("device_id"));
+  const id = toNullableInt(formData.get("id"));
+  const deviceId = toNullableInt(formData.get("device_id"));
 
-  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(deviceId) || deviceId <= 0) {
-    throw new Error("Data riwayat pengguna tidak valid.");
+  if (!id || !deviceId) {
+    return { ok: false, error: "Data riwayat pengguna tidak valid." };
   }
 
   const userId = toNullableInt(formData.get("user_id"));
   const tglMulai = toNullableDate(formData.get("tgl_mulai"));
   const tglSelesai = toNullableDate(formData.get("tgl_selesai"));
 
-  await prisma.$transaction(async (tx) => {
-    const lama = await tx.deviceAssignment.findUnique({
-      where: { id },
-      select: { tglSelesai: true },
-    });
-
-    await tx.deviceAssignment.update({
-      where: { id },
-      data: {
-        userId,
-        tglMulai,
-        tglSelesai,
-      },
-    });
-
-    if (tglSelesai === null) {
-      await tx.device.update({
-        where: { id: deviceId },
-        data: { userId },
-      });
-    } else if (lama?.tglSelesai === null) {
-      const aktifLain = await tx.deviceAssignment.findFirst({
-        where: { deviceId, tglSelesai: null },
-        orderBy: { tglMulai: "desc" },
-      });
-      await tx.device.update({
-        where: { id: deviceId },
-        data: { userId: aktifLain?.userId ?? null },
-      });
-    }
-  });
-
-  revalidateDevicePaths(deviceId);
-}
-
-export async function hapusRiwayatPengguna(formData: FormData) {
-  await requireRole(["Admin"]);
-
-  const id = Number(formData.get("id"));
-  const deviceId = Number(formData.get("device_id"));
-
-  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(deviceId) || deviceId <= 0) {
-    throw new Error("ID riwayat tidak valid.");
+  if (tglMulai && tglSelesai && tglSelesai < tglMulai) {
+    return {
+      ok: false,
+      error: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.",
+    };
   }
 
-  await prisma.$transaction(async (tx) => {
-    const target = await tx.deviceAssignment.findUnique({
-      where: { id },
-      select: { tglSelesai: true },
+  try {
+    await prisma.$transaction(async (tx) => {
+      const lama = await tx.deviceAssignment.findUnique({
+        where: { id },
+        select: { tglSelesai: true },
+      });
+
+      await tx.deviceAssignment.update({
+        where: { id },
+        data: {
+          userId,
+          tglMulai,
+          tglSelesai,
+        },
+      });
+
+      if (tglSelesai === null) {
+        await tx.device.update({
+          where: { id: deviceId },
+          data: { userId },
+        });
+      } else if (lama?.tglSelesai === null) {
+        const aktifLain = await tx.deviceAssignment.findFirst({
+          where: { deviceId, tglSelesai: null },
+          orderBy: { tglMulai: "desc" },
+        });
+        await tx.device.update({
+          where: { id: deviceId },
+          data: { userId: aktifLain?.userId ?? null },
+        });
+      }
     });
 
-    await tx.deviceAssignment.delete({ where: { id } });
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error updateRiwayatPengguna:", error);
+    return { ok: false, error: "Gagal menyimpan perubahan riwayat pengguna." };
+  }
+}
 
-    if (target?.tglSelesai === null) {
-      const aktifLain = await tx.deviceAssignment.findFirst({
-        where: { deviceId, tglSelesai: null },
-        orderBy: { tglMulai: "desc" },
-      });
-      await tx.device.update({
-        where: { id: deviceId },
-        data: { userId: aktifLain?.userId ?? null },
-      });
-    }
-  });
+export async function hapusRiwayatPengguna(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
 
-  revalidateDevicePaths(deviceId);
+  const id = toNullableInt(formData.get("id"));
+  const deviceId = toNullableInt(formData.get("device_id"));
+
+  if (!id || !deviceId) {
+    return { ok: false, error: "ID riwayat tidak valid." };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const target = await tx.deviceAssignment.findUnique({
+        where: { id },
+        select: { tglSelesai: true },
+      });
+
+      await tx.deviceAssignment.delete({ where: { id } });
+
+      if (target?.tglSelesai === null) {
+        const aktifLain = await tx.deviceAssignment.findFirst({
+          where: { deviceId, tglSelesai: null },
+          orderBy: { tglMulai: "desc" },
+        });
+        await tx.device.update({
+          where: { id: deviceId },
+          data: { userId: aktifLain?.userId ?? null },
+        });
+      }
+    });
+
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error hapusRiwayatPengguna:", error);
+    return { ok: false, error: "Gagal menghapus riwayat pengguna." };
+  }
 }
 
 // ==================== RIWAYAT PENEMPATAN ====================
 
-export async function tambahRiwayatPenempatan(formData: FormData) {
-  await requireRole(["Admin"]);
+export async function tambahRiwayatPenempatan(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
 
-  const deviceId = Number(formData.get("device_id"));
-  if (!Number.isInteger(deviceId) || deviceId <= 0) {
-    throw new Error("ID perangkat tidak valid.");
+  const deviceId = toNullableInt(formData.get("device_id"));
+  if (!deviceId) {
+    return { ok: false, error: "ID perangkat tidak valid." };
   }
 
   const companyId = toNullableInt(formData.get("company_id"));
-  const branchId = toNullableInt(formData.get("branch_id"));
+  let branchId = toNullableInt(formData.get("branch_id"));
   const tglMulai = toNullableDate(formData.get("tgl_mulai")) ?? new Date();
   const tglSelesai = toNullableDate(formData.get("tgl_selesai"));
 
-  await prisma.$transaction(async (tx) => {
-    if (tglSelesai === null) {
-      await tx.devicePlacement.updateMany({
-        where: { deviceId, tglSelesai: null },
-        data: { tglSelesai: tglMulai },
+  if (tglSelesai && tglSelesai < tglMulai) {
+    return {
+      ok: false,
+      error: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.",
+    };
+  }
+
+  try {
+    if (!companyId) {
+      branchId = null;
+    } else if (branchId) {
+      const validBranch = await prisma.branch.findFirst({
+        where: { id: branchId, companyId },
+        select: { id: true },
       });
-      await tx.device.update({
-        where: { id: deviceId },
-        data: { companyId, branchId },
-      });
+      if (!validBranch) branchId = null;
     }
 
-    await tx.devicePlacement.create({
-      data: {
-        deviceId,
-        companyId,
-        branchId,
-        tglMulai,
-        tglSelesai,
-      },
-    });
-  });
+    await prisma.$transaction(async (tx) => {
+      if (tglSelesai === null) {
+        await tx.devicePlacement.updateMany({
+          where: { deviceId, tglSelesai: null },
+          data: { tglSelesai: tglMulai },
+        });
+        await tx.device.update({
+          where: { id: deviceId },
+          data: { companyId, branchId },
+        });
+      }
 
-  revalidateDevicePaths(deviceId);
+      await tx.devicePlacement.create({
+        data: {
+          deviceId,
+          companyId,
+          branchId,
+          tglMulai,
+          tglSelesai,
+        },
+      });
+    });
+
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error tambahRiwayatPenempatan:", error);
+    return { ok: false, error: "Gagal menambahkan riwayat penempatan." };
+  }
 }
 
-export async function updateRiwayatPenempatan(formData: FormData) {
-  await requireRole(["Admin"]);
+export async function updateRiwayatPenempatan(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
 
-  const id = Number(formData.get("id"));
-  const deviceId = Number(formData.get("device_id"));
+  const id = toNullableInt(formData.get("id"));
+  const deviceId = toNullableInt(formData.get("device_id"));
 
-  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(deviceId) || deviceId <= 0) {
-    throw new Error("Data riwayat penempatan tidak valid.");
+  if (!id || !deviceId) {
+    return { ok: false, error: "Data riwayat penempatan tidak valid." };
   }
 
   const companyId = toNullableInt(formData.get("company_id"));
-  const branchId = toNullableInt(formData.get("branch_id"));
+  let branchId = toNullableInt(formData.get("branch_id"));
   const tglMulai = toNullableDate(formData.get("tgl_mulai")) ?? new Date();
   const tglSelesai = toNullableDate(formData.get("tgl_selesai"));
 
-  await prisma.$transaction(async (tx) => {
-    const lama = await tx.devicePlacement.findUnique({
-      where: { id },
-      select: { tglSelesai: true },
-    });
-
-    await tx.devicePlacement.update({
-      where: { id },
-      data: {
-        companyId,
-        branchId,
-        tglMulai,
-        tglSelesai,
-      },
-    });
-
-    if (tglSelesai === null) {
-      await tx.device.update({
-        where: { id: deviceId },
-        data: { companyId, branchId },
-      });
-    } else if (lama?.tglSelesai === null) {
-      const aktifLain = await tx.devicePlacement.findFirst({
-        where: { deviceId, tglSelesai: null },
-        orderBy: { tglMulai: "desc" },
-      });
-      await tx.device.update({
-        where: { id: deviceId },
-        data: {
-          companyId: aktifLain?.companyId ?? null,
-          branchId: aktifLain?.branchId ?? null,
-        },
-      });
-    }
-  });
-
-  revalidateDevicePaths(deviceId);
-}
-
-export async function hapusRiwayatPenempatan(formData: FormData) {
-  await requireRole(["Admin"]);
-
-  const id = Number(formData.get("id"));
-  const deviceId = Number(formData.get("device_id"));
-
-  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(deviceId) || deviceId <= 0) {
-    throw new Error("ID riwayat tidak valid.");
+  if (tglSelesai && tglSelesai < tglMulai) {
+    return {
+      ok: false,
+      error: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.",
+    };
   }
 
-  await prisma.$transaction(async (tx) => {
-    const target = await tx.devicePlacement.findUnique({
-      where: { id },
-      select: { tglSelesai: true },
-    });
-
-    await tx.devicePlacement.delete({ where: { id } });
-
-    if (target?.tglSelesai === null) {
-      const aktifLain = await tx.devicePlacement.findFirst({
-        where: { deviceId, tglSelesai: null },
-        orderBy: { tglMulai: "desc" },
+  try {
+    if (!companyId) {
+      branchId = null;
+    } else if (branchId) {
+      const validBranch = await prisma.branch.findFirst({
+        where: { id: branchId, companyId },
+        select: { id: true },
       });
-      await tx.device.update({
-        where: { id: deviceId },
+      if (!validBranch) branchId = null;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const lama = await tx.devicePlacement.findUnique({
+        where: { id },
+        select: { tglSelesai: true },
+      });
+
+      await tx.devicePlacement.update({
+        where: { id },
         data: {
-          companyId: aktifLain?.companyId ?? null,
-          branchId: aktifLain?.branchId ?? null,
+          companyId,
+          branchId,
+          tglMulai,
+          tglSelesai,
         },
       });
-    }
-  });
 
-  revalidateDevicePaths(deviceId);
+      if (tglSelesai === null) {
+        await tx.device.update({
+          where: { id: deviceId },
+          data: { companyId, branchId },
+        });
+      } else if (lama?.tglSelesai === null) {
+        const aktifLain = await tx.devicePlacement.findFirst({
+          where: { deviceId, tglSelesai: null },
+          orderBy: { tglMulai: "desc" },
+        });
+        await tx.device.update({
+          where: { id: deviceId },
+          data: {
+            companyId: aktifLain?.companyId ?? null,
+            branchId: aktifLain?.branchId ?? null,
+          },
+        });
+      }
+    });
+
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error updateRiwayatPenempatan:", error);
+    return {
+      ok: false,
+      error: "Gagal menyimpan perubahan riwayat penempatan.",
+    };
+  }
+}
+
+export async function hapusRiwayatPenempatan(
+  formData: FormData,
+): Promise<DetailActionResult> {
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
+  const id = toNullableInt(formData.get("id"));
+  const deviceId = toNullableInt(formData.get("device_id"));
+
+  if (!id || !deviceId) {
+    return { ok: false, error: "ID riwayat tidak valid." };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const target = await tx.devicePlacement.findUnique({
+        where: { id },
+        select: { tglSelesai: true },
+      });
+
+      await tx.devicePlacement.delete({ where: { id } });
+
+      if (target?.tglSelesai === null) {
+        const aktifLain = await tx.devicePlacement.findFirst({
+          where: { deviceId, tglSelesai: null },
+          orderBy: { tglMulai: "desc" },
+        });
+        await tx.device.update({
+          where: { id: deviceId },
+          data: {
+            companyId: aktifLain?.companyId ?? null,
+            branchId: aktifLain?.branchId ?? null,
+          },
+        });
+      }
+    });
+
+    revalidateDevicePaths(deviceId);
+    return { ok: true };
+  } catch (error) {
+    console.error("Error hapusRiwayatPenempatan:", error);
+    return { ok: false, error: "Gagal menghapus riwayat penempatan." };
+  }
 }

@@ -3,13 +3,15 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireRole } from "@/lib/auth";
 
 export type ActionResult =
   | { ok: true }
   | { ok: false; error: string };
 
-function revalidateAll() {
+function revalidateAll(id?: number) {
   revalidatePath("/jenis-devices");
+  if (id) revalidatePath(`/jenis-devices/${id}`);
   revalidatePath("/devices");
   revalidatePath("/import");
   revalidatePath("/dashboard");
@@ -39,8 +41,17 @@ export async function tambahJenisDevice(data: {
   kode?: string;
   spesifikasi?: string[];
 }): Promise<ActionResult> {
-  const nama = data.nama.trim();
-  const kodeRaw = (data.kode ?? "").trim().toUpperCase();
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
+  const nama = String(data.nama ?? "").trim();
+  const kodeRaw = String(data.kode ?? "").trim().toUpperCase();
   const spesifikasi = bersihkanSpesifikasi(data.spesifikasi);
 
   if (!nama) {
@@ -54,6 +65,7 @@ export async function tambahJenisDevice(data: {
   try {
     const duplikat = await prisma.deviceType.findFirst({
       where: { nama: { equals: nama, mode: "insensitive" } },
+      select: { id: true, nama: true },
     });
 
     if (duplikat) {
@@ -81,10 +93,23 @@ export async function tambahJenisDevice(data: {
 
 export async function updateJenisDevice(
   id: number,
-  data: { nama: string; kode?: string; spesifikasi?: string[] }
+  data: { nama: string; kode?: string; spesifikasi?: string[] },
 ): Promise<ActionResult> {
-  const nama = data.nama.trim();
-  const kodeRaw = (data.kode ?? "").trim().toUpperCase();
+  try {
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
+  if (!Number.isInteger(id) || id <= 0) {
+    return { ok: false, error: "ID jenis perangkat tidak valid." };
+  }
+
+  const nama = String(data.nama ?? "").trim();
+  const kodeRaw = String(data.kode ?? "").trim().toUpperCase();
   const spesifikasi = bersihkanSpesifikasi(data.spesifikasi);
 
   if (!nama) {
@@ -101,6 +126,7 @@ export async function updateJenisDevice(
         id: { not: id },
         nama: { equals: nama, mode: "insensitive" },
       },
+      select: { id: true, nama: true },
     });
 
     if (duplikat) {
@@ -119,7 +145,7 @@ export async function updateJenisDevice(
       },
     });
 
-    revalidateAll();
+    revalidateAll(id);
     return { ok: true };
   } catch (error) {
     console.error("Error updateJenisDevice:", error);
@@ -129,14 +155,37 @@ export async function updateJenisDevice(
 
 export async function hapusJenisDevice(id: number): Promise<ActionResult> {
   try {
-    const jumlahDipakai = await prisma.device.count({
-      where: { typeId: id },
+    await requireRole(["Admin"]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Akses ditolak.",
+    };
+  }
+
+  if (!Number.isInteger(id) || id <= 0) {
+    return { ok: false, error: "ID jenis perangkat tidak valid." };
+  }
+
+  try {
+    const target = await prisma.deviceType.findUnique({
+      where: { id },
+      select: {
+        nama: true,
+        _count: {
+          select: { devices: true },
+        },
+      },
     });
 
-    if (jumlahDipakai > 0) {
+    if (!target) {
+      return { ok: false, error: "Jenis perangkat tidak ditemukan." };
+    }
+
+    if (target._count.devices > 0) {
       return {
         ok: false,
-        error: `Tidak dapat dihapus karena masih terhubung dengan ${jumlahDipakai} perangkat.`,
+        error: `Jenis perangkat "${target.nama}" tidak dapat dihapus karena masih terhubung dengan ${target._count.devices} perangkat. Pindahkan atau hapus perangkat terkait terlebih dahulu.`,
       };
     }
 
@@ -148,6 +197,14 @@ export async function hapusJenisDevice(id: number): Promise<ActionResult> {
     return { ok: true };
   } catch (error) {
     console.error("Error hapusJenisDevice:", error);
+    const prismaCode = (error as { code?: string })?.code;
+    if (prismaCode === "P2003") {
+      return {
+        ok: false,
+        error:
+          "Jenis perangkat tidak dapat dihapus karena masih terhubung dengan data lain.",
+      };
+    }
     return { ok: false, error: "Gagal menghapus jenis perangkat." };
   }
 }

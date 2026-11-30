@@ -29,7 +29,6 @@ const DEFAULT_DIVISI = [
   "Finance - Accounting",
   "Billing",
   "IT-CI-BD",
-  "Messenger",
   "Management",
   "Sales",
 ];

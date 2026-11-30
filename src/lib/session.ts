@@ -11,19 +11,32 @@ import {
 export type { UserRole, AppRole };
 export { normalizeRole, canAccessPath };
 
-const secretKey = process.env.JWT_SECRET;
-const key = new TextEncoder().encode(secretKey);
+function getJwtKey() {
+  const secretKey = process.env.JWT_SECRET;
+  if (!secretKey || secretKey.length < 32) {
+    throw new Error(
+      "JWT_SECRET belum dikonfigurasi atau terlalu pendek (minimal 32 karakter).",
+    );
+  }
+  return new TextEncoder().encode(secretKey);
+}
 
-export async function encrypt(payload: any) {
+function isCookieSecure() {
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.COOKIE_SECURE === "true") return true;
+  return process.env.NODE_ENV === "production";
+}
+
+export async function encrypt(payload: Record<string, unknown>) {
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("1d")
-    .sign(key);
+    .sign(getJwtKey());
 }
 
-export async function decrypt(input: string): Promise<any> {
-  const { payload } = await jwtVerify(input, key, {
+export async function decrypt(input: string): Promise<Record<string, unknown>> {
+  const { payload } = await jwtVerify(input, getJwtKey(), {
     algorithms: ["HS256"],
   });
   return payload;
@@ -32,11 +45,15 @@ export async function decrypt(input: string): Promise<any> {
 export async function createSession(userId: string, role: string = "User") {
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const normalizedRole = normalizeRole(role);
-  const session = await encrypt({ userId, role: normalizedRole, expiresAt });
+  const session = await encrypt({
+    userId,
+    role: normalizedRole,
+    expiresAt: expiresAt.toISOString(),
+  });
 
   (await cookies()).set("session", session, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isCookieSecure(),
     expires: expiresAt,
     sameSite: "lax",
     path: "/",
@@ -52,7 +69,7 @@ export async function getSession() {
   if (!session) return null;
   try {
     return await decrypt(session);
-  } catch (error) {
+  } catch {
     return null;
   }
 }

@@ -1,3 +1,4 @@
+// src/app/(dashboard)/devices/[id]/form-lampiran.tsx
 "use client";
 
 import { useRef, useState } from "react";
@@ -9,8 +10,10 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setErrorMsg(null);
     setSelected(Array.from(e.target.files ?? []));
   }
 
@@ -25,9 +28,17 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
   return (
     <form
       ref={formRef}
-      action={async (formData: FormData) => {
+      onSubmit={async (e) => {
+        e.preventDefault();
         setUploading(true);
-        await uploadLampiran(formData);
+        setErrorMsg(null);
+        const formData = new FormData(e.currentTarget);
+        const res = await uploadLampiran(formData);
+        if (!res.ok) {
+          setErrorMsg(res.error);
+          setUploading(false);
+          return;
+        }
         setSelected([]);
         formRef.current?.reset();
         setUploading(false);
@@ -35,6 +46,12 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
       className="space-y-3"
     >
       <input type="hidden" name="device_id" value={deviceId} />
+
+      {errorMsg && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          {errorMsg}
+        </div>
+      )}
 
       <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-6 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 transition-colors">
         <Upload className="w-6 h-6 text-slate-400" />
@@ -58,7 +75,10 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
       {selected.length > 0 && (
         <div className="grid gap-2">
           {selected.map((f, i) => (
-            <div key={i} className="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-2 text-sm">
+            <div
+              key={i}
+              className="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-2 text-sm"
+            >
               <span className="flex items-center gap-2 truncate">
                 {f.type.startsWith("image/") ? (
                   <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -85,7 +105,11 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
         disabled={selected.length === 0 || uploading}
         className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg px-4 py-2 transition-colors"
       >
-        {uploading ? "Mengunggah…" : selected.length > 0 ? `Unggah ${selected.length} file` : "Pilih file dulu"}
+        {uploading
+          ? "Mengunggah…"
+          : selected.length > 0
+            ? `Unggah ${selected.length} file`
+            : "Pilih file dulu"}
       </button>
     </form>
   );

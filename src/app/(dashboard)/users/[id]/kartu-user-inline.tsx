@@ -39,7 +39,6 @@ const DEFAULT_DIVISI = [
   "IT-CI-BD",
   "Sales",
   "Management",
-  "Messenger",
   "Others",
 ];
 

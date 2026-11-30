@@ -1,3 +1,4 @@
+// src/app/(dashboard)/devices/[id]/kartu-device-inline.tsx
 "use client";
 
 import { useMemo, useState } from "react";
@@ -194,10 +195,16 @@ export function KartuDeviceInline({
     return (
       <div className="mb-6 rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm">
         <form
-          action={async (formData) => {
+          onSubmit={async (e) => {
+            e.preventDefault();
             setSaving(true);
             try {
-              await updateDevice(formData);
+              const formData = new FormData(e.currentTarget);
+              const res = await updateDevice(formData);
+              if (!res.ok) {
+                alert(res.error);
+                return;
+              }
               setEditing(false);
               router.refresh();
             } finally {

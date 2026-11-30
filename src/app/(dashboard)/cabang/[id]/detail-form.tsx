@@ -1,6 +1,8 @@
+// src/app/(dashboard)/cabang/[id]/detail-form.tsx
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Network, Check } from "lucide-react";
 import { updateCabang } from "../actions";
 
@@ -34,11 +36,13 @@ export function DetailFormCabang({
   jumlahTiketAktif: number;
   isAdmin?: boolean;
 }) {
+  const router = useRouter();
   const [companyId, setCompanyId] = useState(
     branch.companyId ? String(branch.companyId) : "",
   );
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const companyName = useMemo(
     () => companies.find((c) => String(c.id) === companyId)?.nama ?? "-",
@@ -47,13 +51,21 @@ export function DetailFormCabang({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || saving) return;
 
     const formData = new FormData(e.currentTarget);
     setSaving(true);
-    await updateCabang(formData);
+    setErrorMsg(null);
+    const res = await updateCabang(formData);
     setSaving(false);
+
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+
     setSavedTick((t) => t + 1);
+    router.refresh();
   }
 
   return (
@@ -96,7 +108,13 @@ export function DetailFormCabang({
               )}
             </div>
 
-            {isAdmin && savedTick > 0 && !saving && (
+            {isAdmin && errorMsg && !saving && (
+              <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {errorMsg}
+              </div>
+            )}
+
+            {isAdmin && !errorMsg && savedTick > 0 && !saving && (
               <p className="mt-1 text-xs text-emerald-600">
                 Perubahan tersimpan.
               </p>

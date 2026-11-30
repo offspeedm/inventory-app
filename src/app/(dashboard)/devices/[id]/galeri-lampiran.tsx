@@ -190,20 +190,20 @@ export function GaleriLampiran({
 
                   {isAdmin && (
                     <form
-                      action={hapusLampiran}
-                      onSubmit={(e) => {
+                      onSubmit={async (e) => {
+                        e.preventDefault();
                         if (!confirm(`Hapus lampiran "${item.fileName}"?`)) {
-                          e.preventDefault();
+                          return;
+                        }
+                        const formData = new FormData(e.currentTarget);
+                        const res = await hapusLampiran(formData);
+                        if (!res.ok) {
+                          alert(res.error);
                         }
                       }}
                     >
                       <input type="hidden" name="id" value={item.id} />
-                      <input type="hidden" name="device_Id" value={deviceId} />
-                      <input
-                        type="hidden"
-                        name="file_Url"
-                        value={item.fileUrl}
-                      />
+                      <input type="hidden" name="device_id" value={deviceId} />
                       <button
                         type="submit"
                         title="Hapus lampiran"

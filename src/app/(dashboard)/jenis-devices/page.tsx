@@ -4,18 +4,24 @@ import { Tags } from "lucide-react";
 import { TabelJenisDevice } from "./tabel-jenis-device";
 import { WHERE_DEVICE_AKTIF } from "@/lib/status-filter";
 import { getFieldsForType } from "@/config/device-fields";
+import { requireSession } from "@/lib/session";
 
 export default async function JenisDevicesPage() {
-  const deviceTypes = await prisma.deviceType.findMany({
-    orderBy: { nama: "asc" },
-    include: {
-      _count: {
-        select: {
-          devices: { where: WHERE_DEVICE_AKTIF },
+  const [session, deviceTypes] = await Promise.all([
+    requireSession(),
+    prisma.deviceType.findMany({
+      orderBy: { nama: "asc" },
+      include: {
+        _count: {
+          select: {
+            devices: { where: WHERE_DEVICE_AKTIF },
+          },
         },
       },
-    },
-  });
+    }),
+  ]);
+
+  const isAdmin = session.role === "Admin";
 
   const items = deviceTypes.map((dt) => ({
     id: dt.id,
@@ -41,7 +47,7 @@ export default async function JenisDevicesPage() {
         </div>
       </div>
 
-      <TabelJenisDevice items={items} />
+      <TabelJenisDevice items={items} isAdmin={isAdmin} />
     </div>
   );
 }

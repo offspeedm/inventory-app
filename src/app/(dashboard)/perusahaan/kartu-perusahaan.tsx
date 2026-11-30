@@ -1,6 +1,8 @@
+// src/app/(dashboard)/perusahaan/kartu-perusahaan.tsx
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { updatePerusahaan, hapusPerusahaan } from "./actions";
 import {
   Building2,
@@ -38,11 +40,17 @@ const ACCENTS = [
 export function KartuPerusahaan({
   perusahaan,
   index,
+  onNotify,
 }: {
   perusahaan: Perusahaan;
   index: number;
+  onNotify?: (type: "success" | "error", message: string) => void;
 }) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const accent = ACCENTS[index % ACCENTS.length];
 
   const inputClass =
@@ -121,20 +129,41 @@ export function KartuPerusahaan({
           {/* Aksi */}
           <div className="flex gap-2 mt-4 pt-4 border-t border-slate-100">
             <button
-              onClick={() => setEditing(true)}
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setEditing(true);
+              }}
               className="flex-1 inline-flex items-center justify-center gap-1.5 text-indigo-600 hover:bg-indigo-50 text-sm font-medium rounded-lg px-3 py-2 transition-colors"
             >
               <Pencil className="w-4 h-4" /> Edit
             </button>
             <button
-              onClick={() => {
-                if (confirm(`Hapus perusahaan "${perusahaan.nama}"?`)) {
+              type="button"
+              disabled={deleting}
+              onClick={async () => {
+                if (deleting) return;
+                if (!confirm(`Hapus perusahaan "${perusahaan.nama}"?`)) return;
+                setDeleting(true);
+                try {
                   const fd = new FormData();
                   fd.append("id", String(perusahaan.id));
-                  hapusPerusahaan(fd);
+                  const res = await hapusPerusahaan(fd);
+                  if (!res.ok) {
+                    if (onNotify) onNotify("error", res.error);
+                    else alert(res.error);
+                    return;
+                  }
+                  onNotify?.(
+                    "success",
+                    `Perusahaan "${perusahaan.nama}" berhasil dihapus.`,
+                  );
+                  router.refresh();
+                } finally {
+                  setDeleting(false);
                 }
               }}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 text-red-600 hover:bg-red-50 text-sm font-medium rounded-lg px-3 py-2 transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 text-red-600 hover:bg-red-50 text-sm font-medium rounded-lg px-3 py-2 transition-colors disabled:opacity-40"
             >
               <Trash2 className="w-4 h-4" /> Hapus
             </button>
@@ -147,7 +176,7 @@ export function KartuPerusahaan({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Latar gelap + blur */}
           <div
-            onClick={() => setEditing(false)}
+            onClick={() => !saving && setEditing(false)}
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200"
           />
 
@@ -169,9 +198,11 @@ export function KartuPerusahaan({
                 </div>
               </div>
               <button
+                type="button"
+                disabled={saving}
                 onClick={() => setEditing(false)}
                 aria-label="Tutup"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -179,12 +210,37 @@ export function KartuPerusahaan({
 
             {/* Body form */}
             <form
-              action={async (formData) => {
-                await updatePerusahaan(formData);
-                setEditing(false);
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (saving) return;
+                setSaving(true);
+                setErrorMsg(null);
+                try {
+                  const formData = new FormData(e.currentTarget);
+                  const res = await updatePerusahaan(formData);
+                  if (!res.ok) {
+                    setErrorMsg(res.error);
+                    onNotify?.("error", res.error);
+                    return;
+                  }
+                  setEditing(false);
+                  onNotify?.(
+                    "success",
+                    `Data perusahaan "${perusahaan.nama}" berhasil diperbarui.`,
+                  );
+                  router.refresh();
+                } finally {
+                  setSaving(false);
+                }
               }}
               className="px-6 py-5 grid gap-4"
             >
+              {errorMsg && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  {errorMsg}
+                </div>
+              )}
+
               <input type="hidden" name="id" value={perusahaan.id} />
 
               {/* Nama + Inisial */}
@@ -217,7 +273,8 @@ export function KartuPerusahaan({
               {/* Alamat */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Alamat <span className="text-slate-400 font-normal">(opsional)</span>
+                  Alamat{" "}
+                  <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
                 <textarea
                   name="alamat"
@@ -231,7 +288,8 @@ export function KartuPerusahaan({
               {/* No. Telepon */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  No. Telepon <span className="text-slate-400 font-normal">(opsional)</span>
+                  No. Telepon{" "}
+                  <span className="text-slate-400 font-normal">(opsional)</span>
                 </label>
                 <input
                   name="no_telp"
@@ -245,16 +303,18 @@ export function KartuPerusahaan({
               <div className="flex justify-end gap-2 mt-1 border-t border-slate-100 -mx-6 px-6 pt-4">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setEditing(false)}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
+                  className="bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-medium rounded-lg px-4 py-2 transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg px-5 py-2 shadow-sm transition-colors"
+                  disabled={saving}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg px-5 py-2 shadow-sm transition-colors"
                 >
-                  Simpan Perubahan
+                  {saving ? "Menyimpan..." : "Simpan Perubahan"}
                 </button>
               </div>
             </form>
