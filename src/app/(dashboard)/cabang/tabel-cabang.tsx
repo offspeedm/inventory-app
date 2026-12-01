@@ -1,10 +1,19 @@
 // src/app/(dashboard)/cabang/tabel-cabang.tsx
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { BarisCabang } from "./baris-cabang";
-import { FilterDropdown } from "@/components/filter-dropdown";
 import { PaginationBar } from "@/components/pagination-bar";
 
 type Company = {
@@ -22,8 +31,37 @@ type BranchRow = {
   device: number;
 };
 
-type SortField = "nama" | "kota" | "perusahaan";
+type SortField = "nama" | "kota" | "perusahaan" | "user" | "device";
 type SortDir = "asc" | "desc";
+
+const VALID_SORT_FIELDS: SortField[] = [
+  "nama",
+  "kota",
+  "perusahaan",
+  "user",
+  "device",
+];
+const VALID_PAGE_SIZES = [10, 25, 50, 100];
+const TANPA_KOTA_KEY = "__TANPA_KOTA__";
+
+function parsePositiveInt(raw: string | null, fallback: number): number {
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function parseIntList(values: string[]): number[] {
+  const result = new Set<number>();
+  for (const val of values) {
+    for (const part of val.split(",")) {
+      const num = Number(part.trim());
+      if (Number.isInteger(num) && num > 0) {
+        result.add(num);
+      }
+    }
+  }
+  return Array.from(result);
+}
 
 export function TabelCabang({
   branches,
@@ -34,6 +72,10 @@ export function TabelCabang({
   companies: Company[];
   isAdmin?: boolean;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
@@ -53,45 +95,147 @@ export function TabelCabang({
     [],
   );
 
-  const [cari, setCari] = useState("");
-  const [selectedCompanies, setSelectedCompanies] = useState<number[]>([]);
-  const [selectedKota, setSelectedKota] = useState<string[]>([]);
-  const [sortField, setSortField] = useState<SortField>("nama");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  // Inisialisasi state dari URL
+  const initialSortRaw = searchParams.get("sort");
+  const initialSort: SortField = VALID_SORT_FIELDS.includes(
+    initialSortRaw as SortField,
+  )
+    ? (initialSortRaw as SortField)
+    : "nama";
+  const initialDir: SortDir =
+    searchParams.get("dir") === "desc" ? "desc" : "asc";
+  const initialSizeRaw = parsePositiveInt(searchParams.get("size"), 10);
+  const initialSize = VALID_PAGE_SIZES.includes(initialSizeRaw)
+    ? initialSizeRaw
+    : 10;
 
-  const kotaList = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          branches
-            .map((branch) => branch.kota)
-            .filter((value): value is string => Boolean(value)),
-        ),
-      ).sort((a, b) => a.localeCompare(b, "id")),
-    [branches],
+  const [filterOpen, setFilterOpen] = useState(true);
+  const [cariKota, setCariKota] = useState("");
+
+  const [cari, setCari] = useState(() => searchParams.get("q") ?? "");
+  const [debouncedCari, setDebouncedCari] = useState(
+    () => searchParams.get("q") ?? "",
   );
+  const [selectedCompanies, setSelectedCompanies] = useState<number[]>(() =>
+    parseIntList(searchParams.getAll("company")),
+  );
+  const [selectedKota, setSelectedKota] = useState<string[]>(() =>
+    searchParams
+      .getAll("kota")
+      .map((k) => k.trim())
+      .filter(Boolean),
+  );
+  const [sortField, setSortField] = useState<SortField>(initialSort);
+  const [sortDir, setSortDir] = useState<SortDir>(initialDir);
+  const [page, setPage] = useState<number>(() =>
+    parsePositiveInt(searchParams.get("page"), 1),
+  );
+  const [pageSize, setPageSize] = useState<number>(initialSize);
+
+  const autoEditRaw = parsePositiveInt(searchParams.get("edit"), 0);
+  const autoEditId = autoEditRaw > 0 ? autoEditRaw : null;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedCari(cari);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [cari]);
+
+  // Sinkronkan filter ke query string URL
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+
+    const params = new URLSearchParams();
+    const trimmedQ = debouncedCari.trim();
+    if (trimmedQ) params.set("q", trimmedQ);
+
+    for (const cid of selectedCompanies) {
+      params.append("company", String(cid));
+    }
+    for (const kota of selectedKota) {
+      params.append("kota", kota);
+    }
+
+    if (sortField !== "nama") params.set("sort", sortField);
+    if (sortDir !== "asc") params.set("dir", sortDir);
+    if (page > 1) params.set("page", String(page));
+    if (pageSize !== 10) params.set("size", String(pageSize));
+    if (autoEditId) params.set("edit", String(autoEditId));
+
+    const nextQuery = params.toString();
+    const currentQuery = searchParams.toString();
+    if (nextQuery !== currentQuery) {
+      router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, {
+        scroll: false,
+      });
+    }
+  }, [
+    debouncedCari,
+    selectedCompanies,
+    selectedKota,
+    sortField,
+    sortDir,
+    page,
+    pageSize,
+    autoEditId,
+    pathname,
+    router,
+    searchParams,
+  ]);
+
+  // Daftar kota (otomatis menyesuaikan perusahaan yang dipilih + filter pencarian mini)
+  const kotaOptions = useMemo(() => {
+    const relevantBranches =
+      selectedCompanies.length > 0
+        ? branches.filter((b) => selectedCompanies.includes(b.companyId ?? -1))
+        : branches;
+
+    const keySet = new Set<string>();
+    for (const b of relevantBranches) {
+      keySet.add(b.kota?.trim() ? b.kota.trim() : TANPA_KOTA_KEY);
+    }
+    for (const k of selectedKota) {
+      keySet.add(k);
+    }
+
+    const qKota = cariKota.trim().toLowerCase();
+
+    return Array.from(keySet)
+      .map((key) => ({
+        key,
+        label: key === TANPA_KOTA_KEY ? "Tanpa Kota" : key,
+      }))
+      .filter((item) => !qKota || item.label.toLowerCase().includes(qKota))
+      .sort((a, b) => {
+        if (a.key === TANPA_KOTA_KEY) return 1;
+        if (b.key === TANPA_KOTA_KEY) return -1;
+        return a.label.localeCompare(b.label, "id");
+      });
+  }, [branches, selectedCompanies, selectedKota, cariKota]);
 
   function toggleCompany(id: number) {
-    setSelectedCompanies((previous) =>
-      previous.includes(id)
-        ? previous.filter((companyId) => companyId !== id)
-        : [...previous, id],
+    setSelectedCompanies((prev) =>
+      prev.includes(id) ? prev.filter((cid) => cid !== id) : [...prev, id],
     );
     setPage(1);
   }
 
-  function toggleKota(name: string) {
-    setSelectedKota((previous) =>
-      previous.includes(name)
-        ? previous.filter((kota) => kota !== name)
-        : [...previous, name],
+  function toggleKota(key: string) {
+    setSelectedKota((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
     );
     setPage(1);
   }
 
-  function resetFilter() {
+  function resetSemuaFilter() {
+    setCari("");
+    setDebouncedCari("");
+    setCariKota("");
     setSelectedCompanies([]);
     setSelectedKota([]);
     setPage(1);
@@ -102,7 +246,7 @@ export function TabelCabang({
       setSortDir((direction) => (direction === "asc" ? "desc" : "asc"));
     } else {
       setSortField(field);
-      setSortDir("asc");
+      setSortDir(field === "user" || field === "device" ? "desc" : "asc");
     }
     setPage(1);
   }
@@ -118,11 +262,13 @@ export function TabelCabang({
         return false;
       }
 
-      if (
-        selectedKota.length > 0 &&
-        !selectedKota.includes(branch.kota ?? "")
-      ) {
-        return false;
+      if (selectedKota.length > 0) {
+        const kotaKey = branch.kota?.trim()
+          ? branch.kota.trim()
+          : TANPA_KOTA_KEY;
+        if (!selectedKota.includes(kotaKey)) {
+          return false;
+        }
       }
 
       if (!keyword) return true;
@@ -139,17 +285,17 @@ export function TabelCabang({
 
       if (sortField === "nama") {
         comparison = first.nama.localeCompare(second.nama, "id");
-      }
-
-      if (sortField === "kota") {
+      } else if (sortField === "kota") {
         comparison = (first.kota ?? "").localeCompare(second.kota ?? "", "id");
-      }
-
-      if (sortField === "perusahaan") {
+      } else if (sortField === "perusahaan") {
         comparison = (first.company?.nama ?? "").localeCompare(
           second.company?.nama ?? "",
           "id",
         );
+      } else if (sortField === "user") {
+        comparison = first.user - second.user;
+      } else if (sortField === "device") {
+        comparison = first.device - second.device;
       }
 
       return sortDir === "asc" ? comparison : -comparison;
@@ -160,9 +306,8 @@ export function TabelCabang({
   const safePage = Math.min(page, totalPages);
   const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const activeCount = selectedCompanies.length + selectedKota.length;
-  const inputClass =
-    "rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500";
+  const slicerActiveCount = selectedCompanies.length + selectedKota.length;
+  const hasAnyFilter = slicerActiveCount > 0 || cari.trim().length > 0;
 
   return (
     <div>
@@ -206,44 +351,168 @@ export function TabelCabang({
         </div>
       )}
 
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            value={cari}
-            onChange={(event) => {
-              setCari(event.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari nama cabang, kota, perusahaan..."
-            className={`${inputClass} w-full pl-9`}
-          />
+      {/* Panel Slicer FILTER CABANG (2 Parameter: Perusahaan & Kota) */}
+      <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-indigo-600" />
+            <span className="text-xs font-bold tracking-wider text-slate-700 uppercase">
+              FILTER CABANG
+            </span>
+            {slicerActiveCount > 0 && (
+              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                {slicerActiveCount} aktif
+              </span>
+            )}
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={resetSemuaFilter}
+                className="ml-1 inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setFilterOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800 cursor-pointer"
+          >
+            <span>{filterOpen ? "Tutup" : "Buka"}</span>
+            {filterOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
         </div>
 
-        <FilterDropdown
-          activeCount={activeCount}
-          onReset={resetFilter}
-          sections={[
-            {
-              title: "Perusahaan",
-              options: companies.map((company) => ({
-                key: String(company.id),
-                label: company.nama,
-                checked: selectedCompanies.includes(company.id),
-                onToggle: () => toggleCompany(company.id),
-              })),
-            },
-            {
-              title: "Kota",
-              options: kotaList.map((kota) => ({
-                key: kota,
-                label: kota,
-                checked: selectedKota.includes(kota),
-                onToggle: () => toggleKota(kota),
-              })),
-            },
-          ]}
+        {filterOpen && (
+          <div className="grid grid-cols-1 divide-y divide-slate-200 border-t border-slate-200 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            {/* Kolom 1: Perusahaan */}
+            <div className="p-4 lg:col-span-5">
+              <h3 className="mb-3 text-center text-xs font-bold text-slate-700">
+                Perusahaan
+              </h3>
+              <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                {companies.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-400">
+                    Tidak ada perusahaan.
+                  </p>
+                ) : (
+                  companies.map((company) => {
+                    const active = selectedCompanies.includes(company.id);
+                    return (
+                      <button
+                        key={company.id}
+                        type="button"
+                        onClick={() => toggleCompany(company.id)}
+                        title={company.nama}
+                        className={
+                          "w-full truncate rounded-xl border px-3.5 py-2 text-left text-xs transition-all cursor-pointer " +
+                          (active
+                            ? "border-indigo-600 bg-indigo-50 font-semibold text-indigo-700 shadow-2xs"
+                            : "border-slate-200 bg-white font-medium text-slate-700 hover:border-indigo-300 hover:bg-slate-50")
+                        }
+                      >
+                        {company.nama}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Kolom 2: Kota */}
+            <div className="p-4 lg:col-span-7">
+              <h3 className="mb-3 text-center text-xs font-bold text-slate-700">
+                Kota
+              </h3>
+
+              <div className="relative mb-2.5">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={cariKota}
+                  onChange={(e) => setCariKota(e.target.value)}
+                  placeholder="Ketik nama kota..."
+                  className="w-full rounded-xl border border-slate-200 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15"
+                />
+                {cariKota && (
+                  <button
+                    type="button"
+                    onClick={() => setCariKota("")}
+                    aria-label="Hapus pencarian kota"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              {kotaOptions.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">
+                  Kota tidak ditemukan.
+                </p>
+              ) : (
+                <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
+                  {kotaOptions.map((kota) => {
+                    const active = selectedKota.includes(kota.key);
+                    return (
+                      <button
+                        key={kota.key}
+                        type="button"
+                        onClick={() => toggleKota(kota.key)}
+                        title={kota.label}
+                        className={
+                          "truncate rounded-xl border px-3 py-2 text-left text-xs transition-all cursor-pointer " +
+                          (active
+                            ? "border-indigo-600 bg-indigo-50 font-semibold text-indigo-700 shadow-2xs"
+                            : "border-slate-200 bg-white font-medium text-slate-700 hover:border-indigo-300 hover:bg-slate-50")
+                        }
+                      >
+                        {kota.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Search Bar Full-Width di Bawah Panel Filter */}
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          value={cari}
+          onChange={(event) => {
+            setCari(event.target.value);
+            setPage(1);
+          }}
+          placeholder="Cari nama cabang, kota, perusahaan..."
+          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-9 text-sm text-slate-800 shadow-2xs outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
         />
+        {cari && (
+          <button
+            type="button"
+            onClick={() => {
+              setCari("");
+              setDebouncedCari("");
+              setPage(1);
+            }}
+            aria-label="Hapus pencarian"
+            title="Hapus pencarian"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       <p className="mb-2 text-xs text-slate-400">
@@ -251,7 +520,7 @@ export function TabelCabang({
         {branches.length}).
       </p>
 
-      <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1000px] table-fixed text-sm">
             <colgroup>
@@ -294,8 +563,26 @@ export function TabelCabang({
                     onClick={toggleSort}
                   />
                 </th>
-                <th className="px-4 py-3 text-center">User</th>
-                <th className="px-4 py-3 text-center">Devices</th>
+                <th className="px-4 py-3 text-center">
+                  <SortButton
+                    label="User"
+                    field="user"
+                    sortField={sortField}
+                    sortDir={sortDir}
+                    onClick={toggleSort}
+                    center
+                  />
+                </th>
+                <th className="px-4 py-3 text-center">
+                  <SortButton
+                    label="Devices"
+                    field="device"
+                    sortField={sortField}
+                    sortDir={sortDir}
+                    onClick={toggleSort}
+                    center
+                  />
+                </th>
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
             </thead>
@@ -307,7 +594,7 @@ export function TabelCabang({
                     colSpan={7}
                     className="px-4 py-10 text-center text-slate-400"
                   >
-                    Tidak ada cabang yang cocok.
+                    Tidak ada cabang yang cocok dengan filter saat ini.
                   </td>
                 </tr>
               ) : (
@@ -317,6 +604,7 @@ export function TabelCabang({
                     branch={branch}
                     nomor={(safePage - 1) * pageSize + index + 1}
                     companies={companies}
+                    autoEditId={autoEditId}
                     isAdmin={isAdmin}
                     onNotify={handleNotify}
                   />
@@ -348,12 +636,14 @@ function SortButton({
   sortField,
   sortDir,
   onClick,
+  center = false,
 }: {
   label: string;
   field: SortField;
   sortField: SortField;
   sortDir: SortDir;
   onClick: (field: SortField) => void;
+  center?: boolean;
 }) {
   const active = sortField === field;
 
@@ -361,7 +651,9 @@ function SortButton({
     <button
       type="button"
       onClick={() => onClick(field)}
-      className="inline-flex items-center gap-1 hover:text-slate-800"
+      className={`inline-flex items-center gap-1 hover:text-slate-800 ${
+        center ? "justify-center" : ""
+      }`}
     >
       {label}{" "}
       <span className={active ? "text-indigo-600" : "text-slate-300"}>

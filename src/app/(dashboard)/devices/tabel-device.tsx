@@ -66,7 +66,10 @@ const STATUS_OPTIONS = [
   "Dihibahkan",
 ] as const;
 
-const USER_STATE_OPTIONS: { value: Exclude<UserStateFilter, "">; label: string }[] = [
+const USER_STATE_OPTIONS: {
+  value: Exclude<UserStateFilter, "">;
+  label: string;
+}[] = [
   { value: "ada", label: "Ada Pengguna Saat Ini" },
   { value: "kosong_ada_terakhir", label: "Kosong (Ada User Terakhir)" },
   { value: "belum_pernah", label: "Belum Pernah Dipakai" },
@@ -120,6 +123,7 @@ export function TabelDevice({
   );
 
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [branchSearch, setBranchSearch] = useState("");
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>(() =>
     parseNumberList(searchParams.get("company")),
   );
@@ -132,13 +136,15 @@ export function TabelDevice({
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() =>
     parseStringList(searchParams.get("status")),
   );
-  const [userStateFilter, setUserStateFilter] = useState<UserStateFilter>(() => {
-    const u = searchParams.get("userState");
-    if (u === "ada" || u === "kosong_ada_terakhir" || u === "belum_pernah") {
-      return u;
-    }
-    return "";
-  });
+  const [userStateFilter, setUserStateFilter] = useState<UserStateFilter>(
+    () => {
+      const u = searchParams.get("userState");
+      if (u === "ada" || u === "kosong_ada_terakhir" || u === "belum_pernah") {
+        return u;
+      }
+      return "";
+    },
+  );
   const [onlyOver3Years, setOnlyOver3Years] = useState<boolean>(
     () => searchParams.get("over3y") === "1",
   );
@@ -147,11 +153,11 @@ export function TabelDevice({
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(() =>
     Boolean(
       searchParams.get("company") ||
-        searchParams.get("branch") ||
-        searchParams.get("type") ||
-        searchParams.get("status") ||
-        searchParams.get("userState") ||
-        searchParams.get("over3y") === "1",
+      searchParams.get("branch") ||
+      searchParams.get("type") ||
+      searchParams.get("status") ||
+      searchParams.get("userState") ||
+      searchParams.get("over3y") === "1",
     ),
   );
 
@@ -258,6 +264,12 @@ export function TabelDevice({
     );
   }, [branches, selectedCompanies]);
 
+  const displayedBranches = useMemo(() => {
+    const q = branchSearch.trim().toLowerCase();
+    if (!q) return availableBranches;
+    return availableBranches.filter((b) => b.nama.toLowerCase().includes(q));
+  }, [availableBranches, branchSearch]);
+
   function toggleNumber(list: number[], id: number): number[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
   }
@@ -299,6 +311,7 @@ export function TabelDevice({
     setSelectedStatuses([]);
     setUserStateFilter("");
     setOnlyOver3Years(false);
+    setBranchSearch("");
     setPage(1);
   }
 
@@ -355,7 +368,10 @@ export function TabelDevice({
       if (userStateFilter === "ada" && !d.user) {
         return false;
       }
-      if (userStateFilter === "kosong_ada_terakhir" && (d.user || !d.lastUser)) {
+      if (
+        userStateFilter === "kosong_ada_terakhir" &&
+        (d.user || !d.lastUser)
+      ) {
         return false;
       }
       if (userStateFilter === "belum_pernah" && (d.user || d.lastUser)) {
@@ -463,7 +479,9 @@ export function TabelDevice({
             >
               {toast.type === "error" ? "Tindakan Ditolak" : "Berhasil"}
             </p>
-            <p className="mt-0.5 leading-snug text-slate-700">{toast.message}</p>
+            <p className="mt-0.5 leading-snug text-slate-700">
+              {toast.message}
+            </p>
           </div>
           <button
             type="button"
@@ -525,15 +543,15 @@ export function TabelDevice({
           )}
         </div>
 
-        {/* Isi Dropdown: Grid 12 Kolom */}
+        {/* Isi Dropdown: 5 Kolom Sejajar */}
         {isFilterOpen && (
-          <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          <div className="grid grid-cols-1 divide-y divide-slate-200 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             {/* Kolom 1: Perusahaan */}
-            <div className="flex flex-col p-3 lg:col-span-3">
+            <div className="flex flex-col p-3 lg:col-span-2">
               <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
                 Perusahaan
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
                 {companies.map((c) => (
                   <SlicerButton
                     key={c.id}
@@ -545,25 +563,47 @@ export function TabelDevice({
               </div>
             </div>
 
-            {/* Kolom 2: Cabang (3 sub-kolom, judul di tengah) */}
-            <div className="flex flex-col p-3 sm:col-span-2 lg:col-span-4">
+            {/* Kolom 2: Cabang (2 Sub-Kolom + Search + Scroll) */}
+            <div className="flex flex-col p-3 lg:col-span-3">
               <div className="mb-2 flex items-center justify-center gap-1.5 border-b border-slate-100 pb-1.5 text-center">
                 <span className="text-xs font-semibold text-slate-700">
                   Cabang
                 </span>
-                {selectedCompanies.length > 0 && (
+                {(selectedCompanies.length > 0 || branchSearch.trim()) && (
                   <span className="text-[11px] text-slate-400">
-                    ({availableBranches.length})
+                    ({displayedBranches.length})
                   </span>
                 )}
               </div>
-              {availableBranches.length === 0 ? (
-                <p className="py-4 text-center text-xs text-slate-400">
-                  Tidak ada cabang
+
+              <div className="relative mb-2">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={branchSearch}
+                  onChange={(e) => setBranchSearch(e.target.value)}
+                  placeholder="Ketik nama cabang..."
+                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-7 pl-8 text-xs text-slate-700 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/15"
+                />
+                {branchSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setBranchSearch("")}
+                    aria-label="Hapus pencarian cabang"
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              {displayedBranches.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">
+                  Cabang tidak ditemukan
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  {availableBranches.map((b) => (
+                <div className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+                  {displayedBranches.map((b) => (
                     <SlicerButton
                       key={b.id}
                       label={b.nama}
@@ -584,7 +624,7 @@ export function TabelDevice({
               <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
                 Jenis
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
                 {deviceTypes.map((dt) => (
                   <SlicerButton
                     key={dt.id}
@@ -599,51 +639,53 @@ export function TabelDevice({
               </div>
             </div>
 
-            {/* Kolom 4: Status, Pengguna, dan Usia */}
+            {/* Kolom 4: Status */}
+            <div className="flex flex-col p-3 lg:col-span-2">
+              <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
+                Status
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {STATUS_OPTIONS.map((st) => (
+                  <SlicerButton
+                    key={st}
+                    label={st}
+                    active={selectedStatuses.includes(st)}
+                    onClick={() => {
+                      setSelectedStatuses((prev) => toggleString(prev, st));
+                      setPage(1);
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Kolom 5 (Paling Kanan): Parameter Pengguna & Usia */}
             <div className="flex flex-col justify-between p-3 lg:col-span-3">
               <div>
                 <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
-                  Status & Pengguna
+                  Parameter Pengguna
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  {STATUS_OPTIONS.map((st) => (
+                  {USER_STATE_OPTIONS.map((opt) => (
                     <SlicerButton
-                      key={st}
-                      label={st}
-                      active={selectedStatuses.includes(st)}
+                      key={opt.value}
+                      label={opt.label}
+                      active={userStateFilter === opt.value}
                       onClick={() => {
-                        setSelectedStatuses((prev) => toggleString(prev, st));
+                        setUserStateFilter((prev) =>
+                          prev === opt.value ? "" : opt.value,
+                        );
                         setPage(1);
                       }}
                     />
                   ))}
                 </div>
-
-                {/* Parameter Status Pengguna / User Terakhir */}
-                <div className="mt-2.5 border-t border-slate-100 pt-2.5">
-                  <p className="mb-1.5 text-center text-[11px] font-semibold text-slate-500">
-                    Parameter Pengguna
-                  </p>
-                  <div className="flex flex-col gap-1.5">
-                    {USER_STATE_OPTIONS.map((opt) => (
-                      <SlicerButton
-                        key={opt.value}
-                        label={opt.label}
-                        compact
-                        active={userStateFilter === opt.value}
-                        onClick={() => {
-                          setUserStateFilter((prev) =>
-                            prev === opt.value ? "" : opt.value,
-                          );
-                          setPage(1);
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
               </div>
 
-              <div className="mt-2.5 border-t border-slate-100 pt-2.5">
+              <div className="mt-3 border-t border-slate-100 pt-2.5">
+                <p className="mb-1.5 text-center text-[11px] font-semibold text-slate-500">
+                  Usia Perangkat
+                </p>
                 <SlicerButton
                   label="Di atas 3 Tahun (> 3 Thn)"
                   active={onlyOver3Years}

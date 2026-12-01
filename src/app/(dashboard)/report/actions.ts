@@ -44,6 +44,23 @@ export type DeviceBaruItem = {
   hargaBeli: number | null;
 };
 
+export type TiketLaporanItem = {
+  id: number;
+  noTiket: string | null;
+  judul: string;
+  kategori: string;
+  prioritas: string;
+  status: string;
+  tglLapor: Date;
+  perusahaan: string;
+  cabang: string;
+  deviceId: number | null;
+  deviceNama: string | null;
+  deviceKode: string | null;
+  userTerkendala: string;
+  teknisi: string;
+};
+
 export type LaporanDevice = {
   ringkasan: RingkasanDevice;
   ringkasanSebelumnya: RingkasanDevice | null;
@@ -62,6 +79,8 @@ export type LaporanTiket = {
   perKategori: Breakdown[];
   perUrgency: Breakdown[];
   perStatus: Breakdown[];
+  tiketPeriodeIni: TiketLaporanItem[];
+  tiketSebelumnya: TiketLaporanItem[];
 };
 
 // ===== Tabel detail Device (bisa di-sort, difilter, & diekspor) =====
@@ -200,6 +219,22 @@ const SELECT_DEVICE_LAPORAN = {
   user: { select: { nama: true } },
 } as const;
 
+const SELECT_TIKET_LAPORAN = {
+  id: true,
+  noTiket: true,
+  judul: true,
+  kategori: true,
+  prioritas: true,
+  status: true,
+  tglLapor: true,
+  deviceId: true,
+  company: { select: { nama: true } },
+  branch: { select: { nama: true } },
+  device: { select: { nama: true, kodeInventaris: true } },
+  userTerkendala: { select: { nama: true } },
+  teknisi: { select: { nama: true } },
+} as const;
+
 function mapDeviceBaruItem(d: {
   id: number;
   nama: string;
@@ -229,6 +264,39 @@ function mapDeviceBaruItem(d: {
     status: d.status,
     tglBeli: d.tglBeli,
     hargaBeli: d.hargaBeli ? Number(d.hargaBeli) : null,
+  };
+}
+
+function mapTiketLaporanItem(t: {
+  id: number;
+  noTiket: string | null;
+  judul: string;
+  kategori: string | null;
+  prioritas: string;
+  status: string;
+  tglLapor: Date;
+  deviceId: number | null;
+  company: { nama: string } | null;
+  branch: { nama: string } | null;
+  device: { nama: string; kodeInventaris: string | null } | null;
+  userTerkendala: { nama: string } | null;
+  teknisi: { nama: string } | null;
+}): TiketLaporanItem {
+  return {
+    id: t.id,
+    noTiket: t.noTiket,
+    judul: t.judul,
+    kategori: t.kategori?.trim() || "Tanpa Kategori",
+    prioritas: t.prioritas,
+    status: t.status,
+    tglLapor: t.tglLapor,
+    perusahaan: t.company?.nama ?? "Belum Ditempatkan",
+    cabang: t.branch?.nama ?? "-",
+    deviceId: t.deviceId,
+    deviceNama: t.device?.nama ?? null,
+    deviceKode: t.device?.kodeInventaris ?? null,
+    userTerkendala: t.userTerkendala?.nama ?? "-",
+    teknisi: t.teknisi?.nama ?? "-",
   };
 }
 
@@ -340,7 +408,8 @@ export async function getLaporanDevices(
 
 /**
  * Mengambil data laporan Troubleshooting untuk satu rentang tanggal
- * (berdasarkan Tanggal Lapor), dengan filter opsional Perusahaan/Cabang.
+ * (berdasarkan Tanggal Lapor), dengan filter opsional Perusahaan/Cabang,
+ * lengkap dengan daftar tiket periode ini & periode pembanding.
  */
 export async function getLaporanTiket(
   startDate: string,
@@ -357,34 +426,36 @@ export async function getLaporanTiket(
     ...(bId ? { branchId: bId } : {}),
   };
 
-  const tiketPeriodeIni = await prisma.ticket.findMany({
+  const tiketPeriodeIniRaw = await prisma.ticket.findMany({
     where: { tglLapor: { gte: start, lte: end }, ...filterLokasi },
-    select: { status: true, prioritas: true, kategori: true, tglLapor: true },
+    select: SELECT_TIKET_LAPORAN,
+    orderBy: [{ tglLapor: "desc" }, { id: "desc" }],
   });
 
-  const ringkasan = hitungRingkasanTiket(tiketPeriodeIni);
+  const ringkasan = hitungRingkasanTiket(tiketPeriodeIniRaw);
 
   let ringkasanSebelumnya: RingkasanTiket | null = null;
-  let tiketSebelumnya: typeof tiketPeriodeIni = [];
+  let tiketSebelumnyaRaw: typeof tiketPeriodeIniRaw = [];
 
   if (bandingkan) {
     const periodeLalu = periodeSetahunSebelumnya(start, end);
-    tiketSebelumnya = await prisma.ticket.findMany({
+    tiketSebelumnyaRaw = await prisma.ticket.findMany({
       where: { tglLapor: { gte: periodeLalu.start, lte: periodeLalu.end }, ...filterLokasi },
-      select: { status: true, prioritas: true, kategori: true, tglLapor: true },
+      select: SELECT_TIKET_LAPORAN,
+      orderBy: [{ tglLapor: "desc" }, { id: "desc" }],
     });
-    ringkasanSebelumnya = hitungRingkasanTiket(tiketSebelumnya);
+    ringkasanSebelumnya = hitungRingkasanTiket(tiketSebelumnyaRaw);
   }
 
   const bulanList = labelBulanUrut(start, end);
   const trenBulanan: TrenBulanan[] = bulanList.map(({ label, tahun, bulan }) => {
-    const periodeIni = tiketPeriodeIni.filter((t) => {
+    const periodeIni = tiketPeriodeIniRaw.filter((t) => {
       const d = new Date(t.tglLapor);
       return d.getFullYear() === tahun && d.getMonth() === bulan;
     }).length;
 
     const periodeSebelumnya = bandingkan
-      ? tiketSebelumnya.filter((t) => {
+      ? tiketSebelumnyaRaw.filter((t) => {
           const d = new Date(t.tglLapor);
           return d.getFullYear() === tahun - 1 && d.getMonth() === bulan;
         }).length
@@ -399,11 +470,23 @@ export async function getLaporanTiket(
     };
   });
 
-  const perKategori = kelompokkan(tiketPeriodeIni, (t) => t.kategori ?? "Tanpa Kategori");
-  const perUrgency = kelompokkan(tiketPeriodeIni, (t) => t.prioritas);
-  const perStatus = kelompokkan(tiketPeriodeIni, (t) => t.status);
+  const perKategori = kelompokkan(
+    tiketPeriodeIniRaw,
+    (t) => t.kategori?.trim() || "Tanpa Kategori"
+  );
+  const perUrgency = kelompokkan(tiketPeriodeIniRaw, (t) => t.prioritas);
+  const perStatus = kelompokkan(tiketPeriodeIniRaw, (t) => t.status);
 
-  return { ringkasan, ringkasanSebelumnya, trenBulanan, perKategori, perUrgency, perStatus };
+  return {
+    ringkasan,
+    ringkasanSebelumnya,
+    trenBulanan,
+    perKategori,
+    perUrgency,
+    perStatus,
+    tiketPeriodeIni: tiketPeriodeIniRaw.map(mapTiketLaporanItem),
+    tiketSebelumnya: tiketSebelumnyaRaw.map(mapTiketLaporanItem),
+  };
 }
 
 async function idPerangkatSesuaiFilter(

@@ -1,3 +1,4 @@
+// src/app/(dashboard)/report/report-view.tsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -20,6 +21,7 @@ import {
   Calendar,
   History,
   Laptop,
+  ListChecks,
   MonitorSmartphone,
   MousePointerClick,
   Network,
@@ -37,6 +39,7 @@ import {
   type Breakdown,
   type OpsiFilter,
   type DeviceBaruItem,
+  type TiketLaporanItem,
   type TrenBulanan,
 } from "./actions";
 import { DevicesDetailSection } from "./devices-detail-section";
@@ -44,9 +47,14 @@ import {
   PerangkatBaruTabSection,
   PerangkatBaruModal,
 } from "./perangkat-baru-section";
+import {
+  TiketDaftarTabSection,
+  TiketDetailModal,
+} from "./tiket-detail-section";
 
 type Tab = "devices" | "troubleshooting";
 type DeviceSubTab = "ringkasan" | "perangkat-baru" | "mutasi";
+type TiketSubTab = "ringkasan" | "daftar-tiket";
 type Preset =
   | "bulan-ini"
   | "6-bulan"
@@ -60,6 +68,13 @@ type ModalPerangkatState = {
   subtitle?: string;
   items: DeviceBaruItem[];
   hideJenisFilter?: boolean;
+};
+
+type ModalTiketState = {
+  title: string;
+  subtitle?: string;
+  items: TiketLaporanItem[];
+  hideKategoriFilter?: boolean;
 };
 
 type BarClickPayload = {
@@ -171,6 +186,9 @@ export function ReportView() {
   const [deviceSubTab, setDeviceSubTab] = useState<DeviceSubTab>("ringkasan");
   const [subTabJenisAwal, setSubTabJenisAwal] = useState<string>("ALL");
 
+  const [tiketSubTab, setTiketSubTab] = useState<TiketSubTab>("ringkasan");
+  const [subTabKategoriAwal, setSubTabKategoriAwal] = useState<string>("ALL");
+
   const [preset, setPreset] = useState<Preset>("tahun-ini");
   const [startDate, setStartDate] = useState(
     () => hitungPresetRange("tahun-ini").start,
@@ -199,6 +217,9 @@ export function ReportView() {
   const [error, setError] = useState<string | null>(null);
 
   const [modalData, setModalData] = useState<ModalPerangkatState | null>(null);
+  const [modalTiketData, setModalTiketData] = useState<ModalTiketState | null>(
+    null,
+  );
 
   async function muatData(
     s: string,
@@ -270,6 +291,7 @@ export function ReportView() {
     return "Semua Perusahaan & Cabang";
   })();
 
+  // ==================== HANDLER MODAL DEVICES ====================
   function bukaModalBulan(
     tahun: number,
     bulanIndex: number,
@@ -336,6 +358,81 @@ export function ReportView() {
     setModalData({
       title: `Perangkat Baru — Status: ${namaStatus}`,
       subtitle: `Periode ${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)} · ${labelLokasiAktif}`,
+      items,
+    });
+  }
+
+  // ==================== HANDLER MODAL TROUBLESHOOTING ====================
+  function bukaModalTiketSemua() {
+    if (!dataTiket) return;
+    setModalTiketData({
+      title: `Daftar Tiket Troubleshooting (${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)})`,
+      subtitle: `Lokasi: ${labelLokasiAktif}`,
+      items: dataTiket.tiketPeriodeIni,
+    });
+  }
+
+  function bukaModalTiketStatus(filterStatus: "Selesai" | "AKTIF" | string) {
+    if (!dataTiket) return;
+    const items =
+      filterStatus === "AKTIF"
+        ? dataTiket.tiketPeriodeIni.filter((t) => t.status !== "Selesai")
+        : dataTiket.tiketPeriodeIni.filter((t) => t.status === filterStatus);
+
+    const label =
+      filterStatus === "AKTIF" ? "Tiket Aktif" : `Status: ${filterStatus}`;
+
+    setModalTiketData({
+      title: `Tiket Troubleshooting — ${label}`,
+      subtitle: `Periode ${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)} · ${labelLokasiAktif}`,
+      items,
+    });
+  }
+
+  function bukaModalTiketUrgency(namaUrgency: string) {
+    if (!dataTiket) return;
+    const items = dataTiket.tiketPeriodeIni.filter(
+      (t) => t.prioritas === namaUrgency,
+    );
+    setModalTiketData({
+      title: `Tiket Troubleshooting — Urgency: ${namaUrgency}`,
+      subtitle: `Periode ${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)} · ${labelLokasiAktif}`,
+      items,
+    });
+  }
+
+  function bukaModalTiketKategori(namaKategori: string) {
+    if (!dataTiket) return;
+    const items = dataTiket.tiketPeriodeIni.filter(
+      (t) => t.kategori === namaKategori,
+    );
+    setModalTiketData({
+      title: `Tiket Troubleshooting — Kategori: ${namaKategori}`,
+      subtitle: `Periode ${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)} · ${labelLokasiAktif}`,
+      items,
+      hideKategoriFilter: true,
+    });
+  }
+
+  function bukaModalTiketBulan(
+    tahun: number,
+    bulanIndex: number,
+    isTahunLalu: boolean,
+  ) {
+    if (!dataTiket) return;
+    const sumber = isTahunLalu
+      ? dataTiket.tiketSebelumnya
+      : dataTiket.tiketPeriodeIni;
+
+    const items = sumber.filter((t) => {
+      const d = new Date(t.tglLapor);
+      return d.getFullYear() === tahun && d.getMonth() === bulanIndex;
+    });
+
+    const namaBulan = NAMA_BULAN_PANJANG[bulanIndex] ?? "";
+    setModalTiketData({
+      title: `Tiket Troubleshooting — ${namaBulan} ${tahun}${isTahunLalu ? " (Setahun Lalu)" : ""}`,
+      subtitle: `Lokasi: ${labelLokasiAktif}`,
       items,
     });
   }
@@ -506,7 +603,7 @@ export function ReportView() {
           onClick={() => setTab("troubleshooting")}
           className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
             tab === "troubleshooting"
-              ? "bg-white text-indigo-600 shadow-sm"
+              ? "bg-white text-rose-600 shadow-sm"
               : "text-slate-500 hover:text-slate-700"
           }`}
         >
@@ -566,6 +663,45 @@ export function ReportView() {
         </div>
       )}
 
+      {/* Sub-Menu khusus Tab Troubleshooting */}
+      {tab === "troubleshooting" && (
+        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+          <button
+            type="button"
+            onClick={() => setTiketSubTab("ringkasan")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              tiketSubTab === "ringkasan"
+                ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            Ringkasan &amp; Grafik
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSubTabKategoriAwal("ALL");
+              setTiketSubTab("daftar-tiket");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              tiketSubTab === "daftar-tiket"
+                ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5" />
+            Daftar Tiket Troubleshooting
+            {dataTiket && (
+              <span className="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] text-white">
+                {dataTiket.ringkasan.totalTiket}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Indikator filter lokasi aktif */}
       {(companyId || branchId) && (
         <div className="mb-4 inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700">
@@ -621,7 +757,36 @@ export function ReportView() {
         )
       ) : (
         dataTiket && (
-          <LaporanTiketView data={dataTiket} bandingkan={bandingkan} />
+          <>
+            {tiketSubTab === "ringkasan" && (
+              <LaporanTiketView
+                data={dataTiket}
+                bandingkan={bandingkan}
+                onKlikTotalTiket={bukaModalTiketSemua}
+                onKlikTiketSelesai={() => bukaModalTiketStatus("Selesai")}
+                onKlikTiketAktif={() => bukaModalTiketStatus("AKTIF")}
+                onKlikTiketKritis={() =>
+                  bukaModalTiketUrgency("Pekerjaan berhenti")
+                }
+                onKlikBulan={bukaModalTiketBulan}
+                onKlikKategori={bukaModalTiketKategori}
+                onKlikUrgency={bukaModalTiketUrgency}
+                onKlikStatus={(st) => bukaModalTiketStatus(st)}
+              />
+            )}
+
+            {tiketSubTab === "daftar-tiket" && (
+              <TiketDaftarTabSection
+                tickets={dataTiket.tiketPeriodeIni}
+                startDate={startDate}
+                endDate={endDate}
+                initialKategori={subTabKategoriAwal}
+                onDeviceUpdated={() =>
+                  muatData(startDate, endDate, bandingkan, companyId, branchId)
+                }
+              />
+            )}
+          </>
         )
       )}
 
@@ -636,6 +801,24 @@ export function ReportView() {
           onBukaSubMenu={(jenisTerpilih) => {
             setSubTabJenisAwal(jenisTerpilih);
             setDeviceSubTab("perangkat-baru");
+          }}
+          onDeviceUpdated={() =>
+            muatData(startDate, endDate, bandingkan, companyId, branchId)
+          }
+        />
+      )}
+
+      {/* Modal Detail Tiket Troubleshooting saat grafik / KPI diklik */}
+      {modalTiketData && (
+        <TiketDetailModal
+          title={modalTiketData.title}
+          subtitle={modalTiketData.subtitle}
+          items={modalTiketData.items}
+          hideKategoriFilter={modalTiketData.hideKategoriFilter}
+          onClose={() => setModalTiketData(null)}
+          onBukaSubMenu={(kategoriTerpilih) => {
+            setSubTabKategoriAwal(kategoriTerpilih);
+            setTiketSubTab("daftar-tiket");
           }}
           onDeviceUpdated={() =>
             muatData(startDate, endDate, bandingkan, companyId, branchId)
@@ -951,9 +1134,29 @@ function LaporanDevicesView({
 function LaporanTiketView({
   data,
   bandingkan,
+  onKlikTotalTiket,
+  onKlikTiketSelesai,
+  onKlikTiketAktif,
+  onKlikTiketKritis,
+  onKlikBulan,
+  onKlikKategori,
+  onKlikUrgency,
+  onKlikStatus,
 }: {
   data: LaporanTiket;
   bandingkan: boolean;
+  onKlikTotalTiket: () => void;
+  onKlikTiketSelesai: () => void;
+  onKlikTiketAktif: () => void;
+  onKlikTiketKritis: () => void;
+  onKlikBulan: (
+    tahun: number,
+    bulanIndex: number,
+    isTahunLalu: boolean,
+  ) => void;
+  onKlikKategori: (namaKategori: string) => void;
+  onKlikUrgency: (namaUrgency: string) => void;
+  onKlikStatus: (namaStatus: string) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -963,32 +1166,46 @@ function LaporanTiketView({
           value={data.ringkasan.totalTiket}
           sebelumnya={data.ringkasanSebelumnya?.totalTiket ?? null}
           bandingkan={bandingkan}
+          onClick={onKlikTotalTiket}
+          hint="Lihat daftar"
         />
         <KpiCard
           label="Tiket Selesai"
           value={data.ringkasan.totalSelesai}
           sebelumnya={data.ringkasanSebelumnya?.totalSelesai ?? null}
           bandingkan={bandingkan}
+          onClick={onKlikTiketSelesai}
+          hint="Lihat daftar"
         />
         <KpiCard
           label="Tiket Aktif"
           value={data.ringkasan.totalAktif}
           sebelumnya={data.ringkasanSebelumnya?.totalAktif ?? null}
           bandingkan={bandingkan}
+          onClick={onKlikTiketAktif}
+          hint="Lihat daftar"
         />
         <KpiCard
           label="Tiket Kritis"
           value={data.ringkasan.totalKritis}
           sebelumnya={data.ringkasanSebelumnya?.totalKritis ?? null}
           bandingkan={bandingkan}
+          onClick={onKlikTiketKritis}
+          hint="Lihat daftar"
         />
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h3 className="mb-4 text-sm font-semibold text-slate-800">
-          Tren Tiket per Bulan
-          {bandingkan ? " (Periode Ini vs Setahun Lalu)" : ""}
-        </h3>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-800">
+            Tren Tiket per Bulan
+            {bandingkan ? " (Periode Ini vs Setahun Lalu)" : ""}
+          </h3>
+          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-medium text-rose-600">
+            <MousePointerClick className="h-3 w-3" /> Klik batang grafik untuk
+            lihat daftar tiket
+          </span>
+        </div>
         <ResponsiveContainer width="100%" height={280}>
           <BarChart data={data.trenBulanan}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -1001,6 +1218,17 @@ function LaporanTiketView({
               name="Periode Ini"
               fill="#f43f5e"
               radius={[4, 4, 0, 0]}
+              cursor="pointer"
+              onClick={(entry: unknown) => {
+                const raw = entry as BarClickPayload | undefined;
+                const item = raw?.payload ?? raw;
+                if (
+                  typeof item?.tahun === "number" &&
+                  typeof item?.bulanIndex === "number"
+                ) {
+                  onKlikBulan(item.tahun, item.bulanIndex, false);
+                }
+              }}
             />
             {bandingkan && (
               <Bar
@@ -1008,6 +1236,17 @@ function LaporanTiketView({
                 name="Setahun Lalu"
                 fill="#cbd5e1"
                 radius={[4, 4, 0, 0]}
+                cursor="pointer"
+                onClick={(entry: unknown) => {
+                  const raw = entry as BarClickPayload | undefined;
+                  const item = raw?.payload ?? raw;
+                  if (
+                    typeof item?.tahun === "number" &&
+                    typeof item?.bulanIndex === "number"
+                  ) {
+                    onKlikBulan(item.tahun - 1, item.bulanIndex, true);
+                  }
+                }}
               />
             )}
           </BarChart>
@@ -1015,9 +1254,21 @@ function LaporanTiketView({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <BreakdownCard title="Per Kategori" items={data.perKategori} />
-        <BreakdownCard title="Per Urgency" items={data.perUrgency} />
-        <BreakdownCard title="Per Status" items={data.perStatus} />
+        <BreakdownCard
+          title="Per Kategori"
+          items={data.perKategori}
+          onSelectItem={onKlikKategori}
+        />
+        <BreakdownCard
+          title="Per Urgency"
+          items={data.perUrgency}
+          onSelectItem={onKlikUrgency}
+        />
+        <BreakdownCard
+          title="Per Status"
+          items={data.perStatus}
+          onSelectItem={onKlikStatus}
+        />
       </div>
     </div>
   );

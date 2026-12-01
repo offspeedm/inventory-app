@@ -4,7 +4,7 @@
 import { redirect } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
-import { createSession } from '@/lib/session'
+import { createSession, normalizeRole } from '@/lib/session'
 
 export async function login(formData: FormData) {
   const email = formData.get('email') as string
@@ -28,8 +28,7 @@ export async function login(formData: FormData) {
     return redirect('/login?error=Invalid credentials')
   }
 
-  const role = user.role === 'ADMIN' ? 'ADMIN' : 'USER';
-  await createSession(user.id.toString(), role);
+  await createSession(user.id.toString(), normalizeRole(user.role));
   redirect('/dashboard')
 }
 

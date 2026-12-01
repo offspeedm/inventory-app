@@ -1,12 +1,19 @@
 // src/app/(dashboard)/cabang/[id]/detail-form.tsx
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Network, Check } from "lucide-react";
+import {
+  Network,
+  Check,
+  Users,
+  MonitorSmartphone,
+  Wrench,
+  Building2,
+} from "lucide-react";
 import { updateCabang } from "../actions";
 
-type Company = { id: number; nama: string };
+type Company = { id: number; nama: string; inisial?: string | null };
 type BranchData = {
   id: number;
   nama: string;
@@ -37,25 +44,39 @@ export function DetailFormCabang({
   isAdmin?: boolean;
 }) {
   const router = useRouter();
-  const [companyId, setCompanyId] = useState(
-    branch.companyId ? String(branch.companyId) : "",
-  );
+  const initialCompanyId = branch.companyId ? String(branch.companyId) : "";
+
+  const [nama, setNama] = useState(branch.nama);
+  const [kota, setKota] = useState(branch.kota ?? "");
+  const [companyId, setCompanyId] = useState(initialCompanyId);
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const companyName = useMemo(
-    () => companies.find((c) => String(c.id) === companyId)?.nama ?? "-",
+  const isDirty =
+    nama.trim() !== branch.nama ||
+    kota.trim() !== (branch.kota ?? "") ||
+    companyId !== initialCompanyId;
+
+  const selectedCompany = useMemo(
+    () => companies.find((c) => String(c.id) === companyId) ?? null,
     [companies, companyId],
   );
 
+  useEffect(() => {
+    if (savedTick === 0) return;
+    const timer = setTimeout(() => setSavedTick(0), 3000);
+    return () => clearTimeout(timer);
+  }, [savedTick]);
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!isAdmin || saving) return;
+    if (!isAdmin || saving || !isDirty) return;
 
     const formData = new FormData(e.currentTarget);
     setSaving(true);
     setErrorMsg(null);
+
     const res = await updateCabang(formData);
     setSaving(false);
 
@@ -73,7 +94,7 @@ export function DetailFormCabang({
       <form onSubmit={handleSubmit}>
         <input type="hidden" name="id" value={branch.id} />
 
-        <div className="flex items-start gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
             <Network className="h-7 w-7" />
           </div>
@@ -81,11 +102,26 @@ export function DetailFormCabang({
           <div className="min-w-0 flex-1">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className={isAdmin ? fieldWrap + " flex-1" : "flex-1"}>
-                <label className={fieldLabel}>Nama Cabang</label>
+                <div className="mb-0.5 flex flex-wrap items-center gap-2">
+                  <label className="block text-[11px] font-medium text-slate-400">
+                    Nama Cabang
+                  </label>
+                  {selectedCompany && (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/15">
+                      <Building2 className="h-2.5 w-2.5" />
+                      {selectedCompany.inisial || selectedCompany.nama}
+                    </span>
+                  )}
+                </div>
+
                 {isAdmin ? (
                   <input
                     name="nama"
-                    defaultValue={branch.nama}
+                    value={nama}
+                    onChange={(e) => {
+                      setNama(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
                     required
                     className={fieldInput + " text-lg font-bold"}
                   />
@@ -99,8 +135,8 @@ export function DetailFormCabang({
               {isAdmin && (
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60"
+                  disabled={saving || !isDirty}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none cursor-pointer"
                 >
                   <Check className="h-4 w-4" />
                   {saving ? "Menyimpan..." : "Simpan Perubahan"}
@@ -115,19 +151,23 @@ export function DetailFormCabang({
             )}
 
             {isAdmin && !errorMsg && savedTick > 0 && !saving && (
-              <p className="mt-1 text-xs text-emerald-600">
-                Perubahan tersimpan.
+              <p className="mt-1.5 text-xs font-medium text-emerald-600">
+                Perubahan berhasil disimpan.
               </p>
             )}
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
               <div className={isAdmin ? fieldWrap : ""}>
-                <label className={fieldLabel}>Kota</label>
+                <label className={fieldLabel}>Kota / Lokasi</label>
                 {isAdmin ? (
                   <input
                     name="kota"
-                    defaultValue={branch.kota ?? ""}
-                    placeholder="-"
+                    value={kota}
+                    onChange={(e) => {
+                      setKota(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder="Belum diisi"
                     className={fieldInput}
                   />
                 ) : (
@@ -138,12 +178,15 @@ export function DetailFormCabang({
               </div>
 
               <div className={isAdmin ? fieldWrap : ""}>
-                <label className={fieldLabel}>Perusahaan</label>
+                <label className={fieldLabel}>Perusahaan Induk</label>
                 {isAdmin ? (
                   <select
                     name="company_id"
                     value={companyId}
-                    onChange={(e) => setCompanyId(e.target.value)}
+                    onChange={(e) => {
+                      setCompanyId(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
                     required
                     className={fieldSelect}
                   >
@@ -158,16 +201,34 @@ export function DetailFormCabang({
                   </select>
                 ) : (
                   <p className="text-sm font-medium text-slate-800">
-                    {companyName}
+                    {selectedCompany?.nama ?? "-"}
                   </p>
                 )}
               </div>
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-3">
-              <RingkasanKecil label="User" value={jumlahUser} />
-              <RingkasanKecil label="Devices" value={jumlahDevice} />
-              <RingkasanKecil label="Tiket Aktif" value={jumlahTiketAktif} />
+              <RingkasanKecil
+                href="#seksi-user"
+                label="User Terdaftar"
+                value={jumlahUser}
+                icon={Users}
+                tone="default"
+              />
+              <RingkasanKecil
+                href="#seksi-devices"
+                label="Devices"
+                value={jumlahDevice}
+                icon={MonitorSmartphone}
+                tone="default"
+              />
+              <RingkasanKecil
+                href="#seksi-tiket"
+                label="Tiket Aktif"
+                value={jumlahTiketAktif}
+                icon={Wrench}
+                tone={jumlahTiketAktif > 0 ? "warning" : "success"}
+              />
             </div>
           </div>
         </div>
@@ -176,11 +237,52 @@ export function DetailFormCabang({
   );
 }
 
-function RingkasanKecil({ label, value }: { label: string; value: number }) {
+function RingkasanKecil({
+  href,
+  label,
+  value,
+  icon: Icon,
+  tone = "default",
+}: {
+  href: string;
+  label: string;
+  value: number;
+  icon: React.ComponentType<{ className?: string }>;
+  tone?: "default" | "warning" | "success";
+}) {
+  const styles = {
+    default:
+      "border-slate-200/70 bg-slate-50/80 hover:border-indigo-200 hover:bg-indigo-50/40",
+    warning:
+      "border-amber-200 bg-amber-50/70 hover:border-amber-300 hover:bg-amber-50",
+    success:
+      "border-emerald-200/70 bg-emerald-50/50 hover:border-emerald-300 hover:bg-emerald-50",
+  }[tone];
+
+  const valueColor = {
+    default: "text-slate-800",
+    warning: "text-amber-700",
+    success: "text-emerald-700",
+  }[tone];
+
+  const iconColor = {
+    default: "text-slate-400 group-hover:text-indigo-500",
+    warning: "text-amber-500",
+    success: "text-emerald-500",
+  }[tone];
+
   return (
-    <div className="rounded-lg bg-slate-50 p-3 text-center">
-      <p className="text-lg font-bold leading-none text-slate-800">{value}</p>
-      <p className="mt-1 text-[11px] text-slate-500">{label}</p>
-    </div>
+    <a
+      href={href}
+      className={`group flex flex-col items-center justify-center rounded-xl border p-3 text-center transition ${styles}`}
+    >
+      <div className="flex items-center gap-1.5">
+        <Icon className={`h-4 w-4 transition-colors ${iconColor}`} />
+        <p className={`text-lg font-bold leading-none ${valueColor}`}>
+          {value}
+        </p>
+      </div>
+      <p className="mt-1.5 text-[11px] font-medium text-slate-500">{label}</p>
+    </a>
   );
 }
