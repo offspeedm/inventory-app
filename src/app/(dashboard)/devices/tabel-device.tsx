@@ -38,6 +38,7 @@ export type DeviceItem = {
   company: { nama: string } | null;
   branch: { nama: string } | null;
   user: { nama: string } | null;
+  lastUser: { nama: string } | null;
   attributes: { key: string; value: string }[];
   attachmentsCount: number;
 };
@@ -53,6 +54,7 @@ type TabelDeviceProps = {
 
 type SortField = "nama" | "jenis" | "usia" | "status" | "penempatan";
 type SortDir = "asc" | "desc";
+type UserStateFilter = "" | "ada" | "kosong_ada_terakhir" | "belum_pernah";
 
 const STATUS_OPTIONS = [
   "Aktif",
@@ -63,6 +65,12 @@ const STATUS_OPTIONS = [
   "Hilang",
   "Dihibahkan",
 ] as const;
+
+const USER_STATE_OPTIONS: { value: Exclude<UserStateFilter, "">; label: string }[] = [
+  { value: "ada", label: "Ada Pengguna Saat Ini" },
+  { value: "kosong_ada_terakhir", label: "Kosong (Ada User Terakhir)" },
+  { value: "belum_pernah", label: "Belum Pernah Dipakai" },
+];
 
 function parseNumberList(param: string | null): number[] {
   if (!param) return [];
@@ -124,6 +132,13 @@ export function TabelDevice({
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() =>
     parseStringList(searchParams.get("status")),
   );
+  const [userStateFilter, setUserStateFilter] = useState<UserStateFilter>(() => {
+    const u = searchParams.get("userState");
+    if (u === "ada" || u === "kosong_ada_terakhir" || u === "belum_pernah") {
+      return u;
+    }
+    return "";
+  });
   const [onlyOver3Years, setOnlyOver3Years] = useState<boolean>(
     () => searchParams.get("over3y") === "1",
   );
@@ -132,10 +147,11 @@ export function TabelDevice({
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(() =>
     Boolean(
       searchParams.get("company") ||
-      searchParams.get("branch") ||
-      searchParams.get("type") ||
-      searchParams.get("status") ||
-      searchParams.get("over3y") === "1",
+        searchParams.get("branch") ||
+        searchParams.get("type") ||
+        searchParams.get("status") ||
+        searchParams.get("userState") ||
+        searchParams.get("over3y") === "1",
     ),
   );
 
@@ -181,6 +197,7 @@ export function TabelDevice({
     if (selectedTypes.length > 0) params.set("type", selectedTypes.join(","));
     if (selectedStatuses.length > 0)
       params.set("status", selectedStatuses.join(","));
+    if (userStateFilter) params.set("userState", userStateFilter);
     if (onlyOver3Years) params.set("over3y", "1");
     if (sortField !== "nama") params.set("sort", sortField);
     if (sortDir !== "asc") params.set("dir", sortDir);
@@ -193,6 +210,7 @@ export function TabelDevice({
     selectedBranches,
     selectedTypes,
     selectedStatuses,
+    userStateFilter,
     onlyOver3Years,
     sortField,
     sortDir,
@@ -271,6 +289,7 @@ export function TabelDevice({
     selectedBranches.length +
     selectedTypes.length +
     selectedStatuses.length +
+    (userStateFilter ? 1 : 0) +
     (onlyOver3Years ? 1 : 0);
 
   function resetAllFilters() {
@@ -278,6 +297,7 @@ export function TabelDevice({
     setSelectedBranches([]);
     setSelectedTypes([]);
     setSelectedStatuses([]);
+    setUserStateFilter("");
     setOnlyOver3Years(false);
     setPage(1);
   }
@@ -298,6 +318,7 @@ export function TabelDevice({
           d.company?.nama,
           d.branch?.nama,
           d.user?.nama,
+          d.lastUser?.nama,
           ...d.attributes.map((a) => `${a.key} ${a.value}`),
         ]
           .filter(Boolean)
@@ -331,6 +352,16 @@ export function TabelDevice({
         return false;
       }
 
+      if (userStateFilter === "ada" && !d.user) {
+        return false;
+      }
+      if (userStateFilter === "kosong_ada_terakhir" && (d.user || !d.lastUser)) {
+        return false;
+      }
+      if (userStateFilter === "belum_pernah" && (d.user || d.lastUser)) {
+        return false;
+      }
+
       if (onlyOver3Years) {
         if (!d.tglBeli) return false;
         if (new Date(d.tglBeli) > batasTigaTahun) return false;
@@ -345,6 +376,7 @@ export function TabelDevice({
     selectedBranches,
     selectedTypes,
     selectedStatuses,
+    userStateFilter,
     onlyOver3Years,
   ]);
 
@@ -365,8 +397,10 @@ export function TabelDevice({
         return a.status.localeCompare(b.status, "id") * dir;
       }
       if (sortField === "penempatan") {
-        const penA = `${a.company?.nama ?? ""} ${a.branch?.nama ?? ""} ${a.user?.nama ?? ""}`;
-        const penB = `${b.company?.nama ?? ""} ${b.branch?.nama ?? ""} ${b.user?.nama ?? ""}`;
+        const userA = a.user?.nama ?? a.lastUser?.nama ?? "";
+        const userB = b.user?.nama ?? b.lastUser?.nama ?? "";
+        const penA = `${a.company?.nama ?? ""} ${a.branch?.nama ?? ""} ${userA}`;
+        const penB = `${b.company?.nama ?? ""} ${b.branch?.nama ?? ""} ${userB}`;
         return penA.localeCompare(penB, "id") * dir;
       }
       if (sortField === "usia") {
@@ -565,11 +599,11 @@ export function TabelDevice({
               </div>
             </div>
 
-            {/* Kolom 4: Status dan Usia */}
+            {/* Kolom 4: Status, Pengguna, dan Usia */}
             <div className="flex flex-col justify-between p-3 lg:col-span-3">
               <div>
                 <div className="mb-2 border-b border-slate-100 pb-1.5 text-center text-xs font-semibold text-slate-700">
-                  Status dan Usia
+                  Status & Pengguna
                 </div>
                 <div className="flex flex-col gap-1.5">
                   {STATUS_OPTIONS.map((st) => (
@@ -583,6 +617,29 @@ export function TabelDevice({
                       }}
                     />
                   ))}
+                </div>
+
+                {/* Parameter Status Pengguna / User Terakhir */}
+                <div className="mt-2.5 border-t border-slate-100 pt-2.5">
+                  <p className="mb-1.5 text-center text-[11px] font-semibold text-slate-500">
+                    Parameter Pengguna
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    {USER_STATE_OPTIONS.map((opt) => (
+                      <SlicerButton
+                        key={opt.value}
+                        label={opt.label}
+                        compact
+                        active={userStateFilter === opt.value}
+                        onClick={() => {
+                          setUserStateFilter((prev) =>
+                            prev === opt.value ? "" : opt.value,
+                          );
+                          setPage(1);
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -611,7 +668,7 @@ export function TabelDevice({
             setSearch(e.target.value);
             setPage(1);
           }}
-          placeholder="Cari nama, merk, serial..."
+          placeholder="Cari nama, merk, serial, atau pengguna..."
           className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
         />
         {search && (
@@ -678,7 +735,7 @@ export function TabelDevice({
                     onClick={() => handleSort("status")}
                   />
                 </th>
-                <th className="w-52 px-4 py-3">
+                <th className="w-56 px-4 py-3">
                   <SortButton
                     label="Penempatan / Pengguna"
                     active={sortField === "penempatan"}

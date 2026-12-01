@@ -19,6 +19,18 @@ export default async function DevicesPage() {
           company: { select: { nama: true } },
           branch: { select: { nama: true } },
           user: { select: { nama: true } },
+          assignments: {
+            select: {
+              tglMulai: true,
+              tglSelesai: true,
+              user: { select: { nama: true } },
+            },
+            orderBy: [
+              { tglMulai: "desc" },
+              { id: "desc" },
+            ],
+            take: 1,
+          },
           attributes: { select: { key: true, value: true } },
           _count: { select: { attachments: true } },
         },
@@ -43,31 +55,38 @@ export default async function DevicesPage() {
       }),
     ]);
 
-  const devices = rawDevices.map((d) => ({
-    id: d.id,
-    nama: d.nama,
-    kodeInventaris: d.kodeInventaris,
-    merk: d.merk,
-    tipe: d.tipe,
-    serialNumber: d.serialNumber,
-    tglBeli: d.tglBeli,
-    hargaBeli: d.hargaBeli ? Number(d.hargaBeli) : null,
-    status: d.status,
-    keterangan: d.keterangan,
-    typeId: d.typeId,
-    companyId: d.companyId,
-    branchId: d.branchId,
-    userId: d.userId,
-    type: d.type,
-    company: d.company,
-    branch: d.branch,
-    user: d.user,
-    attributes: d.attributes.map((a) => ({
-      key: a.key,
-      value: a.value ?? "",
-    })),
-    attachmentsCount: d._count.attachments,
-  }));
+  const devices = rawDevices.map((d) => {
+    const lastAssignment = d.assignments[0] ?? null;
+    const lastUser =
+      !d.user && lastAssignment?.user ? lastAssignment.user : null;
+
+    return {
+      id: d.id,
+      nama: d.nama,
+      kodeInventaris: d.kodeInventaris,
+      merk: d.merk,
+      tipe: d.tipe,
+      serialNumber: d.serialNumber,
+      tglBeli: d.tglBeli,
+      hargaBeli: d.hargaBeli ? Number(d.hargaBeli) : null,
+      status: d.status,
+      keterangan: d.keterangan,
+      typeId: d.typeId,
+      companyId: d.companyId,
+      branchId: d.branchId,
+      userId: d.userId,
+      type: d.type,
+      company: d.company,
+      branch: d.branch,
+      user: d.user,
+      lastUser,
+      attributes: d.attributes.map((a) => ({
+        key: a.key,
+        value: a.value ?? "",
+      })),
+      attachmentsCount: d._count.attachments,
+    };
+  });
 
   const totalAktif = devices.filter((d) => isDeviceAktif(d.status)).length;
 

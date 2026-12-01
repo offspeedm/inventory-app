@@ -1,11 +1,9 @@
 // src/app/(dashboard)/devices/actions.ts
 "use server";
 
-import fs from "fs/promises";
-import path from "path";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { simpanLampiranDevice } from "@/lib/lampiran";
+import { simpanLampiranDevice, hapusLampiranLokal } from "@/lib/lampiran";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
 import { requireRole } from "@/lib/auth";
 
@@ -496,15 +494,8 @@ export async function hapusDevice(
 
     await prisma.device.delete({ where: { id } });
 
-    const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
     for (const att of target.attachments) {
-      if (att.fileUrl.startsWith("/uploads/")) {
-        const parts = att.fileUrl.split("/").filter(Boolean);
-        const resolvedPath = path.resolve(process.cwd(), "public", ...parts);
-        if (resolvedPath.startsWith(uploadsRoot + path.sep)) {
-          await fs.unlink(resolvedPath).catch(() => {});
-        }
-      }
+      await hapusLampiranLokal(att.fileUrl);
     }
 
     revalidateDevicePaths(undefined, []);

@@ -1,11 +1,9 @@
 // src/app/(dashboard)/devices/[id]/actions.ts
 "use server";
 
-import fs from "fs/promises";
-import path from "path";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { simpanLampiranDevice } from "@/lib/lampiran";
+import { simpanLampiranDevice, hapusLampiranLokal } from "@/lib/lampiran";
 import { requireRole } from "@/lib/auth";
 
 export type DetailActionResult =
@@ -103,21 +101,7 @@ export async function hapusLampiran(
       return { ok: false, error: "Lampiran tidak ditemukan." };
     }
 
-    if (attachment.fileUrl.startsWith("/uploads/")) {
-      const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
-      const parts = attachment.fileUrl.split("/").filter(Boolean);
-      const resolvedPath = path.resolve(process.cwd(), "public", ...parts);
-
-      if (resolvedPath.startsWith(uploadsRoot + path.sep)) {
-        await fs.unlink(resolvedPath).catch((e) => {
-          console.error(
-            "File fisik tidak ditemukan atau sudah terhapus:",
-            e.message,
-          );
-        });
-      }
-    }
-
+    await hapusLampiranLokal(attachment.fileUrl);
     await prisma.deviceAttachment.delete({ where: { id } });
 
     revalidateDevicePaths(attachment.deviceId);

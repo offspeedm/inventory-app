@@ -42,6 +42,7 @@ type DeviceRow = {
   company: { nama: string } | null;
   branch: { nama: string } | null;
   user: { nama: string } | null;
+  lastUser?: { nama: string } | null;
   attachmentsCount: number;
   attributes: Attr[];
 };
@@ -279,18 +280,25 @@ export function BarisDevice({
         </span>
       </td>
 
-      <td className="max-w-[200px] px-4 py-3.5 align-top text-slate-600 break-words">
+      <td className="max-w-[230px] px-4 py-3.5 align-top text-slate-600 break-words">
         {device.company?.nama ?? "-"}
         {device.branch && (
           <span className="block text-xs text-slate-400">
             {device.branch.nama}
           </span>
         )}
-        {device.user && (
-          <span className="block text-xs text-slate-400">
+        {device.user ? (
+          <span className="mt-0.5 block text-xs font-medium text-slate-600">
             👤 {device.user.nama}
           </span>
-        )}
+        ) : device.lastUser ? (
+          <span
+            title="Pengguna terakhir sebelum perangkat dilepas/available"
+            className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 ring-1 ring-inset ring-amber-200/80"
+          >
+            <span>👤 Terakhir: {device.lastUser.nama}</span>
+          </span>
+        ) : null}
       </td>
 
       <td className="px-4 py-3.5 align-top whitespace-nowrap">

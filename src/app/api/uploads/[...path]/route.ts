@@ -49,8 +49,9 @@ export async function GET(
         status: 200,
         headers: {
           "Content-Type": contentType,
+          "Content-Disposition": `inline; filename="${path.basename(fullPath)}"`,
           "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
           "Cache-Control": "private, max-age=3600",
         },
       });
