@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2, Power, Eye, EyeOff, X } from "lucide-react";
@@ -335,210 +336,214 @@ export function BarisUser({
       </tr>
 
       {/* Modal Form Edit User (Hanya Admin) */}
-      {isAdmin && editing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => {
-            if (!submitting) setEditing(false);
-          }}
-        >
+      {isAdmin &&
+        editing &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+            onClick={() => {
+              if (!submitting) setEditing(false);
+            }}
           >
-            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-semibold text-slate-900">
-                Edit Data User
-              </h3>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setEditing(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {errorMsg && (
-              <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                {errorMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleUpdate} className="space-y-3.5">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Nama Lengkap
-                </label>
-                <input
-                  type="text"
-                  name="nama"
-                  defaultValue={user.nama}
-                  required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    name="email"
-                    defaultValue={user.email}
-                    required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    No. Telepon
-                  </label>
-                  <input
-                    type="text"
-                    name="noTelp"
-                    defaultValue={user.noTelp ?? ""}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Jabatan
-                  </label>
-                  <input
-                    type="text"
-                    name="jabatan"
-                    defaultValue={user.jabatan ?? ""}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Divisi
-                  </label>
-                  <SearchableSelect
-                    name="divisi"
-                    value={selectedDivisi}
-                    onChange={setSelectedDivisi}
-                    options={divisiOptions}
-                    placeholder="Ketik atau pilih divisi..."
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Perusahaan
-                  </label>
-                  <SearchableSelect
-                    name="companyId"
-                    value={selectedCompanyId}
-                    onChange={handleCompanyChange}
-                    options={companyOptions}
-                    placeholder="Ketik nama perusahaan..."
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Cabang
-                  </label>
-                  <SearchableSelect
-                    name="branchId"
-                    value={selectedBranchId}
-                    onChange={setSelectedBranchId}
-                    disabled={!selectedCompanyId}
-                    options={branchOptions}
-                    placeholder={
-                      selectedCompanyId
-                        ? "Ketik nama cabang..."
-                        : "Pilih perusahaan dulu"
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Role
-                  </label>
-                  <SearchableSelect
-                    name="role"
-                    value={selectedRole}
-                    onChange={(val) => setSelectedRole(val || "User")}
-                    options={ROLE_OPTIONS}
-                    allowClear={false}
-                    placeholder="Pilih role..."
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Status
-                  </label>
-                  <SearchableSelect
-                    name="status"
-                    value={selectedStatus}
-                    onChange={setSelectedStatus}
-                    options={STATUS_OPTIONS}
-                    allowClear={false}
-                    placeholder="Pilih status..."
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Password Baru
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    placeholder="Kosongkan jika tidak diubah"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+            <div
+              className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-base font-semibold text-slate-900">
+                  Edit Data User
+                </h3>
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => setEditing(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
                 >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-                >
-                  {submitting ? "Menyimpan..." : "Simpan Perubahan"}
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              {errorMsg && (
+                <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {errorMsg}
+                </div>
+              )}
+
+              <form onSubmit={handleUpdate} className="space-y-3.5">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    type="text"
+                    name="nama"
+                    defaultValue={user.nama}
+                    required
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      name="email"
+                      defaultValue={user.email}
+                      required
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      No. Telepon
+                    </label>
+                    <input
+                      type="text"
+                      name="noTelp"
+                      defaultValue={user.noTelp ?? ""}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Jabatan
+                    </label>
+                    <input
+                      type="text"
+                      name="jabatan"
+                      defaultValue={user.jabatan ?? ""}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Divisi
+                    </label>
+                    <SearchableSelect
+                      name="divisi"
+                      value={selectedDivisi}
+                      onChange={setSelectedDivisi}
+                      options={divisiOptions}
+                      placeholder="Ketik atau pilih divisi..."
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Perusahaan
+                    </label>
+                    <SearchableSelect
+                      name="companyId"
+                      value={selectedCompanyId}
+                      onChange={handleCompanyChange}
+                      options={companyOptions}
+                      placeholder="Ketik nama perusahaan..."
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Cabang
+                    </label>
+                    <SearchableSelect
+                      name="branchId"
+                      value={selectedBranchId}
+                      onChange={setSelectedBranchId}
+                      disabled={!selectedCompanyId}
+                      options={branchOptions}
+                      placeholder={
+                        selectedCompanyId
+                          ? "Ketik nama cabang..."
+                          : "Pilih perusahaan dulu"
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Role
+                    </label>
+                    <SearchableSelect
+                      name="role"
+                      value={selectedRole}
+                      onChange={(val) => setSelectedRole(val || "User")}
+                      options={ROLE_OPTIONS}
+                      allowClear={false}
+                      placeholder="Pilih role..."
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Status
+                    </label>
+                    <SearchableSelect
+                      name="status"
+                      value={selectedStatus}
+                      onChange={setSelectedStatus}
+                      options={STATUS_OPTIONS}
+                      allowClear={false}
+                      placeholder="Pilih status..."
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Password Baru
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      name="password"
+                      placeholder="Kosongkan jika tidak diubah"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setEditing(false)}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    {submitting ? "Menyimpan..." : "Simpan Perubahan"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

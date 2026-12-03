@@ -2,9 +2,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, Boxes, X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import { navItems } from "@/config/nav";
 import { canAccessPath, type AppRole } from "@/lib/role";
 import { useSidebar } from "@/components/sidebar-context";
@@ -45,8 +46,17 @@ export function Sidebar({ role = "User" }: { role?: AppRole }) {
             (collapsed ? "md:justify-center md:px-2" : "")
           }
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <Boxes className="h-7 w-7 text-blue-400 shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white p-1">
+              <Image
+                src="/logo-pradawa.png"
+                alt="Logo Pradawa"
+                width={28}
+                height={28}
+                className="h-full w-full object-contain"
+                priority
+              />
+            </div>
             <span
               className={
                 "text-lg font-bold whitespace-nowrap truncate " +

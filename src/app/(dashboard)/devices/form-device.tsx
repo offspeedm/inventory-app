@@ -223,8 +223,22 @@ export function FormDevice({
 
             <form
               ref={formRef}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.defaultPrevented) return;
+                const target = e.target as HTMLElement | null;
+                if (!target) return;
+                if (target.tagName === "TEXTAREA") return;
+                if (
+                  target.tagName === "BUTTON" &&
+                  (target as HTMLButtonElement).type === "submit"
+                ) {
+                  return;
+                }
+                e.preventDefault();
+              }}
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (saving) return;
                 setSaving(true);
                 setErrorMsg(null);
                 const formData = new FormData(e.currentTarget);
@@ -262,6 +276,7 @@ export function FormDevice({
                     name="nama"
                     placeholder="mis. NB001"
                     required
+                    autoFocus
                     className={inputClass}
                   />
                 </div>

@@ -407,6 +407,31 @@ export async function getLaporanDevices(
 }
 
 /**
+ * Mengambil seluruh perangkat aktif beserta tanggal beli untuk laporan
+ * analisis usia perangkat (tanpa dibatasi periode pembelian), dengan filter
+ * opsional Perusahaan & Cabang.
+ */
+export async function getLaporanUsiaDevices(
+  companyId?: number | null,
+  branchId?: number | null
+): Promise<DeviceBaruItem[]> {
+  const cId = toNullableInt(companyId);
+  const bId = toNullableInt(branchId);
+
+  const devicesRaw = await prisma.device.findMany({
+    where: {
+      ...WHERE_DEVICE_AKTIF,
+      ...(cId ? { companyId: cId } : {}),
+      ...(bId ? { branchId: bId } : {}),
+    },
+    select: SELECT_DEVICE_LAPORAN,
+    orderBy: [{ tglBeli: "asc" }, { nama: "asc" }],
+  });
+
+  return devicesRaw.map(mapDeviceBaruItem);
+}
+
+/**
  * Mengambil data laporan Troubleshooting untuk satu rentang tanggal
  * (berdasarkan Tanggal Lapor), dengan filter opsional Perusahaan/Cabang,
  * lengkap dengan daftar tiket periode ini & periode pembanding.

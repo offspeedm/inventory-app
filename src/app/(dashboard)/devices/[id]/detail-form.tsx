@@ -1,7 +1,8 @@
 // src/app/(dashboard)/devices/[id]/detail-form.tsx
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { MonitorSmartphone, Check, Clock, ListChecks } from "lucide-react";
 import { updateDevice } from "../actions";
 import { getFieldsForType } from "@/config/device-fields";
@@ -98,6 +99,7 @@ export function DetailFormDevice({
   warnaUsia: string;
   isAdmin?: boolean;
 }) {
+  const router = useRouter();
   const [typeId, setTypeId] = useState(
     device.typeId ? String(device.typeId) : "",
   );
@@ -114,6 +116,21 @@ export function DetailFormDevice({
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Sinkronkan state form atas saat data device diperbarui dari Riwayat Pengguna / Penempatan
+  useEffect(() => {
+    setTypeId(device.typeId ? String(device.typeId) : "");
+    setStatus(device.status);
+    setCompanyId(device.companyId ? String(device.companyId) : "");
+    setBranchId(device.branchId ? String(device.branchId) : "");
+    setUserId(device.userId ? String(device.userId) : "");
+  }, [
+    device.typeId,
+    device.status,
+    device.companyId,
+    device.branchId,
+    device.userId,
+  ]);
 
   const selectedType = deviceTypes.find((t) => t.id === Number(typeId));
   const selectedTypeName = selectedType?.nama;
@@ -204,6 +221,7 @@ export function DetailFormDevice({
     }
 
     setSavedTick((t) => t + 1);
+    router.refresh();
   }
 
   return (

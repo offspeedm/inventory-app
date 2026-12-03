@@ -19,6 +19,7 @@ import {
   BarChart3,
   Building2,
   Calendar,
+  Clock,
   History,
   Laptop,
   ListChecks,
@@ -33,6 +34,7 @@ import {
 import {
   getLaporanDevices,
   getLaporanTiket,
+  getLaporanUsiaDevices,
   getOpsiFilter,
   type LaporanDevice,
   type LaporanTiket,
@@ -51,9 +53,10 @@ import {
   TiketDaftarTabSection,
   TiketDetailModal,
 } from "./tiket-detail-section";
+import { UsiaDeviceSection } from "./usia-device-section";
 
 type Tab = "devices" | "troubleshooting";
-type DeviceSubTab = "ringkasan" | "perangkat-baru" | "mutasi";
+type DeviceSubTab = "ringkasan" | "perangkat-baru" | "mutasi" | "usia-device";
 type TiketSubTab = "ringkasan" | "daftar-tiket";
 type Preset =
   | "bulan-ini"
@@ -213,6 +216,7 @@ export function ReportView() {
 
   const [loading, setLoading] = useState(true);
   const [dataDevices, setDataDevices] = useState<LaporanDevice | null>(null);
+  const [dataUsiaDevices, setDataUsiaDevices] = useState<DeviceBaruItem[]>([]);
   const [dataTiket, setDataTiket] = useState<LaporanTiket | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -231,12 +235,14 @@ export function ReportView() {
     setLoading(true);
     setError(null);
     try {
-      const [devices, tiket] = await Promise.all([
+      const [devices, tiket, usiaDevices] = await Promise.all([
         getLaporanDevices(s, e, b, cId, bId),
         getLaporanTiket(s, e, b, cId, bId),
+        getLaporanUsiaDevices(cId, bId),
       ]);
       setDataDevices(devices);
       setDataTiket(tiket);
+      setDataUsiaDevices(usiaDevices);
     } catch (err) {
       console.error("Gagal memuat data laporan:", err);
       setError("Gagal memuat data laporan. Silakan coba lagi.");
@@ -248,13 +254,15 @@ export function ReportView() {
   useEffect(() => {
     async function muatAwal() {
       try {
-        const [devices, tiket, opsi] = await Promise.all([
+        const [devices, tiket, usiaDevices, opsi] = await Promise.all([
           getLaporanDevices(startDate, endDate, bandingkan, null, null),
           getLaporanTiket(startDate, endDate, bandingkan, null, null),
+          getLaporanUsiaDevices(null, null),
           getOpsiFilter(),
         ]);
         setDataDevices(devices);
         setDataTiket(tiket);
+        setDataUsiaDevices(usiaDevices);
         setOpsiFilter(opsi);
       } catch (err) {
         console.error("Gagal memuat data laporan:", err);
@@ -454,7 +462,7 @@ export function ReportView() {
       </div>
 
       {/* Filter periode + lokasi */}
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
         <div className="mb-3 flex items-center gap-2">
           <Calendar className="h-4 w-4 text-slate-400" />
           <p className="text-sm font-semibold text-slate-700">
@@ -586,7 +594,7 @@ export function ReportView() {
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       {/* Tab Utama */}
-      <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+      <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 print:hidden">
         <button
           type="button"
           onClick={() => setTab("devices")}
@@ -613,7 +621,7 @@ export function ReportView() {
 
       {/* Sub-Menu khusus Tab Devices */}
       {tab === "devices" && (
-        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 print:hidden">
           <button
             type="button"
             onClick={() => setDeviceSubTab("ringkasan")}
@@ -660,12 +668,30 @@ export function ReportView() {
             <History className="h-3.5 w-3.5" />
             Mutasi &amp; Riwayat Perubahan
           </button>
+
+          <button
+            type="button"
+            onClick={() => setDeviceSubTab("usia-device")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              deviceSubTab === "usia-device"
+                ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            Usia Perangkat
+            {dataUsiaDevices.length > 0 && (
+              <span className="rounded-full bg-slate-200 px-1.5 py-0.2 text-[10px] text-slate-700">
+                {dataUsiaDevices.length}
+              </span>
+            )}
+          </button>
         </div>
       )}
 
       {/* Sub-Menu khusus Tab Troubleshooting */}
       {tab === "troubleshooting" && (
-        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 print:hidden">
           <button
             type="button"
             onClick={() => setTiketSubTab("ringkasan")}
@@ -752,6 +778,10 @@ export function ReportView() {
                 companyId={companyId}
                 branchId={branchId}
               />
+            )}
+
+            {deviceSubTab === "usia-device" && (
+              <UsiaDeviceSection devices={dataUsiaDevices} />
             )}
           </>
         )

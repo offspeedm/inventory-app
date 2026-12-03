@@ -1,6 +1,6 @@
 // src/app/login/page.tsx
+import Image from "next/image";
 import { login } from "./actions";
-import { Boxes } from "lucide-react";
 
 const ERROR_MESSAGES: Record<string, string> = {
   invalid: "Email atau password salah.",
@@ -23,9 +23,14 @@ export default async function LoginPage({
     <div className="min-h-screen flex items-center justify-center bg-slate-100 px-4">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          <div className="flex items-center justify-center w-14 h-14 rounded-xl bg-indigo-600 text-white mb-3">
-            <Boxes className="w-8 h-8" />
-          </div>
+          <Image
+            src="/logo-pradawa.png"
+            alt="Logo Pradawa"
+            width={64}
+            height={64}
+            className="w-16 h-16 object-contain mb-3"
+            priority
+          />
           <h1 className="text-xl font-bold text-slate-800">Inventory App</h1>
           <p className="text-sm text-slate-500">
             Silakan masuk untuk melanjutkan
@@ -78,7 +83,7 @@ export default async function LoginPage({
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-4">
-          Grup Speedmark &amp; Afiliasi
+          Pradawa Grup
         </p>
       </div>
     </div>
