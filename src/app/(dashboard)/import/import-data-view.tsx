@@ -247,18 +247,37 @@ function kolomHuruf(index: number): string {
   return hasil;
 }
 
+/**
+ * Membangun relasi Jenis -> Daftar Spesifikasi di Excel menggunakan 2 sheet tersembunyi:
+ * 1. "Daftar Spesifikasi": tiap kolom berisi daftar spesifikasi milik 1 Jenis dan
+ *    didaftarkan sebagai Named Range aman (`SPEK_1`, `SPEK_2`, ...).
+ * 2. "MapJenis" (Named Range `Map_Jenis_Spek`): tabel 2 kolom [Nama Jenis, Kode Range]
+ *    yang dibaca oleh `INDIRECT(VLOOKUP($B2,Map_Jenis_Spek,2,FALSE))`.
+ *
+ * Cara ini mencegah error Named Range rusak di Excel bila nama Jenis mengandung
+ * karakter seperti `/`, `-`, `(`, `)`, `&`, atau menyerupai koordinat sel.
+ */
 function tambahSheetDaftarSpesifikasi(
   workbook: ExcelJS.Workbook,
   spekMap: Record<string, string[]>,
-): string[] {
+): { daftarJenis: string[]; adaMapJenis: boolean } {
+  const sumber = Object.keys(spekMap).length > 0 ? spekMap : deviceFields;
+  const daftarJenis = Object.keys(sumber);
+  if (daftarJenis.length === 0) {
+    return { daftarJenis: [], adaMapJenis: false };
+  }
+
   const sheet = workbook.addWorksheet("Daftar Spesifikasi", {
     state: "hidden",
   });
-  const sumber = Object.keys(spekMap).length > 0 ? spekMap : deviceFields;
-  const daftarJenis = Object.keys(sumber);
+  const sheetMap = workbook.addWorksheet("MapJenis", { state: "hidden" });
+
+  sheetMap.getCell(1, 1).value = "Jenis";
+  sheetMap.getCell(1, 2).value = "RangeKey";
 
   daftarJenis.forEach((jenis, idx) => {
     const kolom = idx + 1;
+    const rangeKey = `SPEK_${kolom}`;
     const daftarSpek = sumber[jenis] ?? [];
 
     sheet.getCell(1, kolom).value = jenis;
@@ -267,16 +286,23 @@ function tambahSheetDaftarSpesifikasi(
     });
 
     const kolomHurufIni = kolomHuruf(kolom);
-    const namaRange = jenis.replace(/ /g, "_");
     const barisTerakhir = 1 + Math.max(daftarSpek.length, 1);
 
     workbook.definedNames.add(
       `'Daftar Spesifikasi'!$${kolomHurufIni}$2:$${kolomHurufIni}$${barisTerakhir}`,
-      namaRange,
+      rangeKey,
     );
+
+    sheetMap.getCell(2 + idx, 1).value = jenis;
+    sheetMap.getCell(2 + idx, 2).value = rangeKey;
   });
 
-  return daftarJenis;
+  workbook.definedNames.add(
+    `MapJenis!$A$2:$B$${daftarJenis.length + 1}`,
+    "Map_Jenis_Spek",
+  );
+
+  return { daftarJenis, adaMapJenis: true };
 }
 
 /**
@@ -498,6 +524,7 @@ function tambahDropdownDevice(
     rangePengguna: string | null;
   },
   adaRelasiCabang: boolean,
+  adaMapJenis: boolean,
 ) {
   const idxJenis =
     DEVICE_KOLOM_DASAR.findIndex((k) => k.header === "Jenis") + 1;
@@ -547,16 +574,20 @@ function tambahDropdownDevice(
   );
 
   // Dropdown Spesifikasi (Nama) mengikuti Jenis pada baris yang sama
-  for (let baris = 2; baris <= 1 + ROWS_VALIDASI; baris++) {
-    for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
-      const idxNama = DEVICE_KOLOM_DASAR.length + (slot - 1) * 2 + 1;
-      const kolomNama = kolomHuruf(idxNama);
-      sheetData.getCell(`${kolomNama}${baris}`).dataValidation = {
-        type: "list",
-        allowBlank: true,
-        formulae: [`INDIRECT(SUBSTITUTE($${kolomJenis}${baris}," ","_"))`],
-        showErrorMessage: false,
-      };
+  if (adaMapJenis) {
+    for (let baris = 2; baris <= 1 + ROWS_VALIDASI; baris++) {
+      for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
+        const idxNama = DEVICE_KOLOM_DASAR.length + (slot - 1) * 2 + 1;
+        const kolomNama = kolomHuruf(idxNama);
+        sheetData.getCell(`${kolomNama}${baris}`).dataValidation = {
+          type: "list",
+          allowBlank: true,
+          formulae: [
+            `INDIRECT(VLOOKUP($${kolomJenis}${baris},Map_Jenis_Spek,2,FALSE))`,
+          ],
+          showErrorMessage: false,
+        };
+      }
     }
   }
 
@@ -636,7 +667,7 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
     RIWAYAT_PENEMPATAN_CONTOH,
   );
 
-  const daftarJenis = tambahSheetDaftarSpesifikasi(
+  const { daftarJenis, adaMapJenis } = tambahSheetDaftarSpesifikasi(
     workbook,
     ref.jenisSpesifikasiMap,
   );
@@ -656,6 +687,7 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
     sheetRiwayatPenempatan,
     ranges,
     adaRelasiCabang,
+    adaMapJenis,
   );
 
   await unduhWorkbook(workbook, "template-import-devices.xlsx");

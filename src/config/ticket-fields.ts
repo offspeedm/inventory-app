@@ -6,6 +6,7 @@ export const KATEGORI_MASALAH = [
   "Jaringan / Network",
   "Printer / Scanner",
   "Akun & Akses",
+  "Email / Outlook",
   "Lainnya",
 ];
 

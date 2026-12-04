@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, MonitorSmartphone, Pencil, Save, Tag, User, UserCog, Wrench, X } from "lucide-react";
 import { updateTiket } from "../actions";
+import { KATEGORI_MASALAH } from "@/config/ticket-fields";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
@@ -37,7 +38,6 @@ type TicketData = {
   branch: { nama: string } | null;
 };
 
-const KATEGORI_MASALAH = ["Hardware", "Software", "Jaringan / Network", "Printer / Scanner", "Akun & Akses", "Lainnya"];
 const URGENCY_OPTIONS = ["Tidak mengganggu pekerjaan", "Mengganggu pekerjaan", "Pekerjaan berhenti"];
 const STATUS_OPTIONS = ["Baru", "Diproses", "Selesai"];
 

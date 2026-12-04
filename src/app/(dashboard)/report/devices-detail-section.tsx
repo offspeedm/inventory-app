@@ -23,6 +23,7 @@ import {
   type RiwayatPerubahanRow,
 } from "./actions";
 import { DeviceReportLink } from "./device-report-link";
+import { TablePagination } from "./table-pagination";
 
 type SortField =
   | "nama"
@@ -131,18 +132,22 @@ export function DevicesDetailSection({
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Filter Riwayat Mutasi
+  // Filter & Paginasi Riwayat Mutasi
   const [jenisPerubahanFilter, setJenisPerubahanFilter] =
     useState<string>("ALL");
   const [searchRiwayat, setSearchRiwayat] = useState("");
+  const [pageRiwayat, setPageRiwayat] = useState(1);
+  const [pageSizeRiwayat, setPageSizeRiwayat] = useState(10);
 
-  // Filter & Sort Rekap Detail Perangkat
+  // Filter, Sort & Paginasi Rekap Detail Perangkat
   const [jenisFilter, setJenisFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [hanyaBermutasi, setHanyaBermutasi] = useState(false);
   const [searchDetail, setSearchDetail] = useState("");
   const [sortField, setSortField] = useState<SortField>("nama");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [pageDetail, setPageDetail] = useState(1);
+  const [pageSizeDetail, setPageSizeDetail] = useState(10);
 
   useEffect(() => {
     let active = true;
@@ -209,6 +214,16 @@ export function DevicesDetailSection({
         .includes(q);
     });
   }, [riwayatRows, jenisPerubahanFilter, searchRiwayat]);
+
+  const totalPagesRiwayat = Math.max(
+    1,
+    Math.ceil(riwayatTersaring.length / pageSizeRiwayat),
+  );
+  const currentPageRiwayat = Math.min(pageRiwayat, totalPagesRiwayat);
+  const paginatedRiwayat = useMemo(() => {
+    const start = (currentPageRiwayat - 1) * pageSizeRiwayat;
+    return riwayatTersaring.slice(start, start + pageSizeRiwayat);
+  }, [riwayatTersaring, currentPageRiwayat, pageSizeRiwayat]);
 
   // ==================== DATA & FILTER REKAP PERANGKAT ====================
   const daftarJenisPill = useMemo(() => {
@@ -284,6 +299,16 @@ export function DevicesDetailSection({
     });
   }, [detailTersaring, sortField, sortDir]);
 
+  const totalPagesDetail = Math.max(
+    1,
+    Math.ceil(detailTersortir.length / pageSizeDetail),
+  );
+  const currentPageDetail = Math.min(pageDetail, totalPagesDetail);
+  const paginatedDetail = useMemo(() => {
+    const start = (currentPageDetail - 1) * pageSizeDetail;
+    return detailTersortir.slice(start, start + pageSizeDetail);
+  }, [detailTersortir, currentPageDetail, pageSizeDetail]);
+
   function toggleSort(field: SortField) {
     if (sortField === field) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -291,6 +316,7 @@ export function DevicesDetailSection({
       setSortField(field);
       setSortDir(field.startsWith("jumlahPerubahan") ? "desc" : "asc");
     }
+    setPageDetail(1);
   }
 
   // ==================== EXPORT RIWAYAT MUTASI ====================
@@ -544,7 +570,10 @@ export function DevicesDetailSection({
               <button
                 key={pill.key}
                 type="button"
-                onClick={() => setJenisPerubahanFilter(pill.key)}
+                onClick={() => {
+                  setJenisPerubahanFilter(pill.key);
+                  setPageRiwayat(1);
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   aktif
                     ? "bg-indigo-600 text-white shadow-sm"
@@ -571,7 +600,10 @@ export function DevicesDetailSection({
             <input
               type="text"
               value={searchRiwayat}
-              onChange={(e) => setSearchRiwayat(e.target.value)}
+              onChange={(e) => {
+                setSearchRiwayat(e.target.value);
+                setPageRiwayat(1);
+              }}
               placeholder="Cari nama perangkat, pengguna lama/baru, atau perusahaan/cabang asal & tujuan..."
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
@@ -583,52 +615,66 @@ export function DevicesDetailSection({
             Tidak ada riwayat mutasi perangkat pada periode dan filter ini.
           </p>
         ) : (
-          <div className="max-h-[400px] overflow-auto rounded-xl border border-slate-100">
-            <table className="w-full min-w-[780px] text-sm">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-left text-slate-600">
-                <tr>
-                  <th className="px-3 py-2.5">Tanggal</th>
-                  <th className="px-3 py-2.5">Perangkat</th>
-                  <th className="px-3 py-2.5">Jenis Perubahan</th>
-                  <th className="px-3 py-2.5">Dari</th>
-                  <th className="px-3 py-2.5">Menjadi / Ke</th>
-                </tr>
-              </thead>
-              <tbody>
-                {riwayatTersaring.map((r, idx) => (
-                  <tr
-                    key={`${r.deviceId}-${r.jenisPerubahan}-${idx}`}
-                    className="border-t border-slate-100 hover:bg-slate-50/70"
-                  >
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">
-                      {fmtTanggal(r.tanggal)}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <DeviceReportLink
-                        deviceId={r.deviceId}
-                        nama={r.deviceNama}
-                        onSaved={triggerReload}
-                      />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                          perubahanBadge(r.jenisPerubahan)
-                        }
-                      >
-                        {r.jenisPerubahan}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600">{r.dari}</td>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">
-                      {r.ke}
-                    </td>
+          <>
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
+              <table className="w-full min-w-[780px] text-sm">
+                <thead className="bg-slate-50 text-left text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2.5">Tanggal</th>
+                    <th className="px-3 py-2.5">Perangkat</th>
+                    <th className="px-3 py-2.5">Jenis Perubahan</th>
+                    <th className="px-3 py-2.5">Dari</th>
+                    <th className="px-3 py-2.5">Menjadi / Ke</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {paginatedRiwayat.map((r, idx) => (
+                    <tr
+                      key={`${r.deviceId}-${r.jenisPerubahan}-${idx}`}
+                      className="border-t border-slate-100 hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">
+                        {fmtTanggal(r.tanggal)}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <DeviceReportLink
+                          deviceId={r.deviceId}
+                          nama={r.deviceNama}
+                          onSaved={triggerReload}
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={
+                            "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                            perubahanBadge(r.jenisPerubahan)
+                          }
+                        >
+                          {r.jenisPerubahan}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">{r.dari}</td>
+                      <td className="px-3 py-2.5 font-medium text-slate-800">
+                        {r.ke}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <TablePagination
+              totalItems={riwayatTersaring.length}
+              currentPage={currentPageRiwayat}
+              pageSize={pageSizeRiwayat}
+              onPageChange={setPageRiwayat}
+              onPageSizeChange={(size) => {
+                setPageSizeRiwayat(size);
+                setPageRiwayat(1);
+              }}
+              unitLabel="aktivitas"
+            />
+          </>
         )}
       </div>
 
@@ -680,7 +726,10 @@ export function DevicesDetailSection({
               <button
                 key={pill.nama}
                 type="button"
-                onClick={() => setJenisFilter(pill.nama)}
+                onClick={() => {
+                  setJenisFilter(pill.nama);
+                  setPageDetail(1);
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   aktif
                     ? "bg-indigo-600 text-white shadow-sm"
@@ -708,7 +757,10 @@ export function DevicesDetailSection({
             <input
               type="text"
               value={searchDetail}
-              onChange={(e) => setSearchDetail(e.target.value)}
+              onChange={(e) => {
+                setSearchDetail(e.target.value);
+                setPageDetail(1);
+              }}
               placeholder="Cari nama perangkat, perusahaan, cabang, atau pengguna..."
               className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
@@ -716,7 +768,10 @@ export function DevicesDetailSection({
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPageDetail(1);
+            }}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           >
             <option value="ALL">Semua Status</option>
@@ -731,7 +786,10 @@ export function DevicesDetailSection({
             <input
               type="checkbox"
               checked={hanyaBermutasi}
-              onChange={(e) => setHanyaBermutasi(e.target.checked)}
+              onChange={(e) => {
+                setHanyaBermutasi(e.target.checked);
+                setPageDetail(1);
+              }}
               className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
             Hanya yang bermutasi
@@ -744,164 +802,180 @@ export function DevicesDetailSection({
             Tidak ada data perangkat yang sesuai dengan filter.
           </p>
         ) : (
-          <div className="max-h-[460px] overflow-auto rounded-xl border border-slate-100">
-            <table className="w-full min-w-[940px] text-sm">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-left text-slate-600">
-                <tr>
-                  <th className="px-3 py-2.5">
-                    <SortButton
-                      label="Perangkat"
-                      field="nama"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5">
-                    <SortButton
-                      label="Jenis"
-                      field="jenis"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5">
-                    <SortButton
-                      label="Perusahaan & Cabang"
-                      field="perusahaan"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5">
-                    <SortButton
-                      label="Pengguna Saat Ini"
-                      field="pengguna"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5 text-center">
-                    <SortButton
-                      label="Mutasi User"
-                      field="jumlahPerubahanUser"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5 text-center">
-                    <SortButton
-                      label="Mutasi PT"
-                      field="jumlahPerubahanPerusahaan"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5 text-center">
-                    <SortButton
-                      label="Mutasi Cabang"
-                      field="jumlahPerubahanCabang"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                  <th className="px-3 py-2.5">
-                    <SortButton
-                      label="Status"
-                      field="status"
-                      sortField={sortField}
-                      sortDir={sortDir}
-                      onClick={toggleSort}
-                    />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {detailTersortir.map((d) => (
-                  <tr
-                    key={d.id}
-                    className="border-t border-slate-100 hover:bg-slate-50/70"
-                  >
-                    <td className="px-3 py-2.5">
-                      <DeviceReportLink
-                        deviceId={d.id}
-                        nama={d.nama}
-                        onSaved={triggerReload}
+          <>
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
+              <table className="w-full min-w-[940px] text-sm">
+                <thead className="bg-slate-50 text-left text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2.5">
+                      <SortButton
+                        label="Perangkat"
+                        field="nama"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
                       />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                          jenisBadge(d.jenis)
-                        }
-                      >
-                        {d.jenis}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600">
-                      <p className="font-medium text-slate-700">
-                        {d.perusahaan}
-                      </p>
-                      {d.cabang !== "-" && (
-                        <p className="text-xs text-slate-400">{d.cabang}</p>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600">{d.pengguna}</td>
-                    <td className="px-3 py-2.5 text-center">
-                      <span
-                        className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          d.jumlahPerubahanUser > 0
-                            ? "bg-indigo-100 text-indigo-700"
-                            : "bg-slate-100 text-slate-400"
-                        }`}
-                      >
-                        {d.jumlahPerubahanUser}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <span
-                        className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          d.jumlahPerubahanPerusahaan > 0
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-slate-100 text-slate-400"
-                        }`}
-                      >
-                        {d.jumlahPerubahanPerusahaan}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <span
-                        className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          d.jumlahPerubahanCabang > 0
-                            ? "bg-amber-100 text-amber-700"
-                            : "bg-slate-100 text-slate-400"
-                        }`}
-                      >
-                        {d.jumlahPerubahanCabang}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                          statusBadge(d.status)
-                        }
-                      >
-                        {d.status}
-                      </span>
-                    </td>
+                    </th>
+                    <th className="px-3 py-2.5">
+                      <SortButton
+                        label="Jenis"
+                        field="jenis"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
+                    <th className="px-3 py-2.5">
+                      <SortButton
+                        label="Perusahaan & Cabang"
+                        field="perusahaan"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
+                    <th className="px-3 py-2.5">
+                      <SortButton
+                        label="Pengguna Saat Ini"
+                        field="pengguna"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
+                    <th className="px-3 py-2.5 text-center">
+                      <SortButton
+                        label="Mutasi User"
+                        field="jumlahPerubahanUser"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
+                    <th className="px-3 py-2.5 text-center">
+                      <SortButton
+                        label="Mutasi PT"
+                        field="jumlahPerubahanPerusahaan"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
+                    <th className="px-3 py-2.5 text-center">
+                      <SortButton
+                        label="Mutasi Cabang"
+                        field="jumlahPerubahanCabang"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
+                    <th className="px-3 py-2.5">
+                      <SortButton
+                        label="Status"
+                        field="status"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {paginatedDetail.map((d) => (
+                    <tr
+                      key={d.id}
+                      className="border-t border-slate-100 hover:bg-slate-50/70"
+                    >
+                      <td className="px-3 py-2.5">
+                        <DeviceReportLink
+                          deviceId={d.id}
+                          nama={d.nama}
+                          onSaved={triggerReload}
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={
+                            "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                            jenisBadge(d.jenis)
+                          }
+                        >
+                          {d.jenis}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        <p className="font-medium text-slate-700">
+                          {d.perusahaan}
+                        </p>
+                        {d.cabang !== "-" && (
+                          <p className="text-xs text-slate-400">{d.cabang}</p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        {d.pengguna}
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <span
+                          className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            d.jumlahPerubahanUser > 0
+                              ? "bg-indigo-100 text-indigo-700"
+                              : "bg-slate-100 text-slate-400"
+                          }`}
+                        >
+                          {d.jumlahPerubahanUser}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <span
+                          className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            d.jumlahPerubahanPerusahaan > 0
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-slate-100 text-slate-400"
+                          }`}
+                        >
+                          {d.jumlahPerubahanPerusahaan}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <span
+                          className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            d.jumlahPerubahanCabang > 0
+                              ? "bg-amber-100 text-amber-700"
+                              : "bg-slate-100 text-slate-400"
+                          }`}
+                        >
+                          {d.jumlahPerubahanCabang}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={
+                            "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                            statusBadge(d.status)
+                          }
+                        >
+                          {d.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <TablePagination
+              totalItems={detailTersortir.length}
+              currentPage={currentPageDetail}
+              pageSize={pageSizeDetail}
+              onPageChange={setPageDetail}
+              onPageSizeChange={(size) => {
+                setPageSizeDetail(size);
+                setPageDetail(1);
+              }}
+              unitLabel="unit"
+            />
+          </>
         )}
       </div>
     </div>

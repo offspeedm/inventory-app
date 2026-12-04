@@ -19,6 +19,7 @@ import {
 import { urgencyColor, statusColor } from "@/config/ticket-fields";
 import type { TiketLaporanItem } from "./actions";
 import { DeviceReportLink } from "./device-report-link";
+import { TablePagination } from "./table-pagination";
 
 type SortField =
   | "tglLapor"
@@ -130,17 +131,22 @@ export function TiketDaftarTabSection({
   const [search, setSearch] = useState("");
   const [sortField, setSortField] = useState<SortField>("tglLapor");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     setKategoriFilter(initialKategori);
+    setPage(1);
   }, [initialKategori]);
 
   useEffect(() => {
     setStatusFilter(initialStatus);
+    setPage(1);
   }, [initialStatus]);
 
   useEffect(() => {
     setUrgencyFilter(initialUrgency);
+    setPage(1);
   }, [initialUrgency]);
 
   const daftarKategoriPill = useMemo(() => {
@@ -234,6 +240,13 @@ export function TiketDaftarTabSection({
     });
   }, [hasilFilter, sortField, sortDir]);
 
+  const totalPages = Math.max(1, Math.ceil(hasilTersortir.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedTickets = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return hasilTersortir.slice(start, start + pageSize);
+  }, [hasilTersortir, currentPage, pageSize]);
+
   const ringkasanTersaring = useMemo(() => {
     const selesai = hasilTersortir.filter((t) => t.status === "Selesai").length;
     const aktif = hasilTersortir.length - selesai;
@@ -247,6 +260,7 @@ export function TiketDaftarTabSection({
       setSortField(field);
       setSortDir(field === "tglLapor" ? "desc" : "asc");
     }
+    setPage(1);
   }
 
   async function exportExcel() {
@@ -409,7 +423,10 @@ export function TiketDaftarTabSection({
             <button
               key={pill.nama}
               type="button"
-              onClick={() => setKategoriFilter(pill.nama)}
+              onClick={() => {
+                setKategoriFilter(pill.nama);
+                setPage(1);
+              }}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                 aktif
                   ? "bg-rose-600 text-white shadow-sm"
@@ -436,7 +453,10 @@ export function TiketDaftarTabSection({
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Cari no. tiket, judul kendala, perangkat, user, atau teknisi..."
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
           />
@@ -444,7 +464,10 @@ export function TiketDaftarTabSection({
 
         <select
           value={urgencyFilter}
-          onChange={(e) => setUrgencyFilter(e.target.value)}
+          onChange={(e) => {
+            setUrgencyFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
         >
           <option value="ALL">Semua Urgency</option>
@@ -457,7 +480,10 @@ export function TiketDaftarTabSection({
 
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
         >
           <option value="ALL">Semua Status</option>
@@ -477,136 +503,157 @@ export function TiketDaftarTabSection({
           ini.
         </p>
       ) : (
-        <div className="max-h-[480px] overflow-auto rounded-xl border border-slate-100">
-          <table className="w-full min-w-[1040px] text-sm">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-left text-slate-600">
-              <tr>
-                <th className="px-3 py-2.5">
-                  <SortButton
-                    label="Tgl Lapor"
-                    field="tglLapor"
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    onClick={toggleSort}
-                  />
-                </th>
-                <th className="w-[260px] px-3 py-2.5">
-                  <SortButton
-                    label="Tiket & Judul Kendala"
-                    field="judul"
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    onClick={toggleSort}
-                  />
-                </th>
-                <th className="px-3 py-2.5">
-                  <SortButton
-                    label="Kategori"
-                    field="kategori"
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    onClick={toggleSort}
-                  />
-                </th>
-                <th className="px-3 py-2.5">Perangkat</th>
-                <th className="px-3 py-2.5">
-                  <SortButton
-                    label="Perusahaan & Cabang"
-                    field="perusahaan"
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    onClick={toggleSort}
-                  />
-                </th>
-                <th className="px-3 py-2.5">User &amp; Teknisi</th>
-                <th className="px-3 py-2.5">
-                  <SortButton
-                    label="Urgency"
-                    field="prioritas"
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    onClick={toggleSort}
-                  />
-                </th>
-                <th className="px-3 py-2.5">
-                  <SortButton
-                    label="Status"
-                    field="status"
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    onClick={toggleSort}
-                  />
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {hasilTersortir.map((t) => (
-                <tr
-                  key={t.id}
-                  className="border-t border-slate-100 hover:bg-slate-50/70"
-                >
-                  <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-600">
-                    {fmtTanggal(t.tglLapor)}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <TiketLink id={t.id} noTiket={t.noTiket} judul={t.judul} />
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                      {t.kategori}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-xs text-slate-600">
-                    {t.deviceId && t.deviceNama ? (
-                      <DeviceReportLink
-                        deviceId={t.deviceId}
-                        nama={t.deviceNama}
-                        kodeInventaris={t.deviceKode}
-                        onSaved={onDeviceUpdated}
-                      />
-                    ) : (
-                      <span className="text-slate-400">-</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-slate-600">
-                    <p className="font-medium text-slate-700">{t.perusahaan}</p>
-                    {t.cabang !== "-" && (
-                      <p className="text-xs text-slate-400">{t.cabang}</p>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-xs text-slate-600">
-                    <p className="font-medium text-slate-700">
-                      {t.userTerkendala}
-                    </p>
-                    {t.teknisi !== "-" && (
-                      <p className="text-slate-400">Teknisi: {t.teknisi}</p>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className={
-                        "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                        urgencyColor(t.prioritas)
-                      }
-                    >
-                      {t.prioritas}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className={
-                        "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
-                        statusColor(t.status)
-                      }
-                    >
-                      {t.status}
-                    </span>
-                  </td>
+        <>
+          <div className="overflow-x-auto rounded-xl border border-slate-100">
+            <table className="w-full min-w-[1040px] text-sm">
+              <thead className="bg-slate-50 text-left text-slate-600">
+                <tr>
+                  <th className="px-3 py-2.5">
+                    <SortButton
+                      label="Tgl Lapor"
+                      field="tglLapor"
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      onClick={toggleSort}
+                    />
+                  </th>
+                  <th className="w-[260px] px-3 py-2.5">
+                    <SortButton
+                      label="Tiket & Judul Kendala"
+                      field="judul"
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      onClick={toggleSort}
+                    />
+                  </th>
+                  <th className="px-3 py-2.5">
+                    <SortButton
+                      label="Kategori"
+                      field="kategori"
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      onClick={toggleSort}
+                    />
+                  </th>
+                  <th className="px-3 py-2.5">Perangkat</th>
+                  <th className="px-3 py-2.5">
+                    <SortButton
+                      label="Perusahaan & Cabang"
+                      field="perusahaan"
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      onClick={toggleSort}
+                    />
+                  </th>
+                  <th className="px-3 py-2.5">User &amp; Teknisi</th>
+                  <th className="px-3 py-2.5">
+                    <SortButton
+                      label="Urgency"
+                      field="prioritas"
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      onClick={toggleSort}
+                    />
+                  </th>
+                  <th className="px-3 py-2.5">
+                    <SortButton
+                      label="Status"
+                      field="status"
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      onClick={toggleSort}
+                    />
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {paginatedTickets.map((t) => (
+                  <tr
+                    key={t.id}
+                    className="border-t border-slate-100 hover:bg-slate-50/70"
+                  >
+                    <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-600">
+                      {fmtTanggal(t.tglLapor)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <TiketLink
+                        id={t.id}
+                        noTiket={t.noTiket}
+                        judul={t.judul}
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                        {t.kategori}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-xs text-slate-600">
+                      {t.deviceId && t.deviceNama ? (
+                        <DeviceReportLink
+                          deviceId={t.deviceId}
+                          nama={t.deviceNama}
+                          kodeInventaris={t.deviceKode}
+                          onSaved={onDeviceUpdated}
+                        />
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-600">
+                      <p className="font-medium text-slate-700">
+                        {t.perusahaan}
+                      </p>
+                      {t.cabang !== "-" && (
+                        <p className="text-xs text-slate-400">{t.cabang}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-xs text-slate-600">
+                      <p className="font-medium text-slate-700">
+                        {t.userTerkendala}
+                      </p>
+                      {t.teknisi !== "-" && (
+                        <p className="text-slate-400">Teknisi: {t.teknisi}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={
+                          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                          urgencyColor(t.prioritas)
+                        }
+                      >
+                        {t.prioritas}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={
+                          "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                          statusColor(t.status)
+                        }
+                      >
+                        {t.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <TablePagination
+            totalItems={hasilTersortir.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            accent="rose"
+            unitLabel="tiket"
+          />
+        </>
       )}
     </div>
   );
@@ -634,6 +681,8 @@ export function TiketDetailModal({
 }) {
   const [kategoriFilter, setKategoriFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -684,6 +733,13 @@ export function TiketDetailModal({
         .includes(q);
     });
   }, [items, kategoriFilter, search, hideKategoriFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedItems = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, currentPage, pageSize]);
 
   const jumlahAktif = useMemo(
     () => filteredItems.filter((t) => t.status !== "Selesai").length,
@@ -744,7 +800,10 @@ export function TiketDetailModal({
                   <button
                     key={p.nama}
                     type="button"
-                    onClick={() => setKategoriFilter(p.nama)}
+                    onClick={() => {
+                      setKategoriFilter(p.nama);
+                      setPage(1);
+                    }}
                     className={`rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                       kategoriFilter === p.nama
                         ? "bg-rose-600 text-white"
@@ -778,7 +837,10 @@ export function TiketDetailModal({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Filter cepat no. tiket, judul kendala, perangkat, perusahaan, user, atau teknisi..."
               className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
             />
@@ -792,94 +854,111 @@ export function TiketDetailModal({
               Tidak ada tiket untuk kriteria ini.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-100">
-              <table className="w-full min-w-[860px] text-sm">
-                <thead className="bg-slate-50 text-left text-xs text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2.5">Tgl Lapor</th>
-                    <th className="px-3 py-2.5">Tiket &amp; Judul Kendala</th>
-                    <th className="px-3 py-2.5">Kategori</th>
-                    <th className="px-3 py-2.5">Perangkat</th>
-                    <th className="px-3 py-2.5">Perusahaan &amp; Cabang</th>
-                    <th className="px-3 py-2.5">User &amp; Teknisi</th>
-                    <th className="px-3 py-2.5">Urgency</th>
-                    <th className="px-3 py-2.5">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredItems.map((t) => (
-                    <tr
-                      key={t.id}
-                      className="border-t border-slate-100 hover:bg-slate-50/70"
-                    >
-                      <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-500">
-                        {fmtTanggal(t.tglLapor)}
-                      </td>
-                      <td className="px-3 py-2.5 text-xs">
-                        <TiketLink
-                          id={t.id}
-                          noTiket={t.noTiket}
-                          judul={t.judul}
-                        />
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {t.kategori}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-xs text-slate-600">
-                        {t.deviceId && t.deviceNama ? (
-                          <DeviceReportLink
-                            deviceId={t.deviceId}
-                            nama={t.deviceNama}
-                            kodeInventaris={t.deviceKode}
-                            onSaved={onDeviceUpdated}
-                          />
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-xs text-slate-600">
-                        <p className="font-medium text-slate-700">
-                          {t.perusahaan}
-                        </p>
-                        {t.cabang !== "-" && (
-                          <p className="text-slate-400">{t.cabang}</p>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-xs text-slate-600">
-                        <p className="font-medium text-slate-700">
-                          {t.userTerkendala}
-                        </p>
-                        {t.teknisi !== "-" && (
-                          <p className="text-slate-400">Teknisi: {t.teknisi}</p>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={
-                            "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
-                            urgencyColor(t.prioritas)
-                          }
-                        >
-                          {t.prioritas}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={
-                            "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
-                            statusColor(t.status)
-                          }
-                        >
-                          {t.status}
-                        </span>
-                      </td>
+            <>
+              <div className="overflow-x-auto rounded-xl border border-slate-100">
+                <table className="w-full min-w-[860px] text-sm">
+                  <thead className="bg-slate-50 text-left text-xs text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2.5">Tgl Lapor</th>
+                      <th className="px-3 py-2.5">Tiket &amp; Judul Kendala</th>
+                      <th className="px-3 py-2.5">Kategori</th>
+                      <th className="px-3 py-2.5">Perangkat</th>
+                      <th className="px-3 py-2.5">Perusahaan &amp; Cabang</th>
+                      <th className="px-3 py-2.5">User &amp; Teknisi</th>
+                      <th className="px-3 py-2.5">Urgency</th>
+                      <th className="px-3 py-2.5">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {paginatedItems.map((t) => (
+                      <tr
+                        key={t.id}
+                        className="border-t border-slate-100 hover:bg-slate-50/70"
+                      >
+                        <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-500">
+                          {fmtTanggal(t.tglLapor)}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs">
+                          <TiketLink
+                            id={t.id}
+                            noTiket={t.noTiket}
+                            judul={t.judul}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            {t.kategori}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-slate-600">
+                          {t.deviceId && t.deviceNama ? (
+                            <DeviceReportLink
+                              deviceId={t.deviceId}
+                              nama={t.deviceNama}
+                              kodeInventaris={t.deviceKode}
+                              onSaved={onDeviceUpdated}
+                            />
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-slate-600">
+                          <p className="font-medium text-slate-700">
+                            {t.perusahaan}
+                          </p>
+                          {t.cabang !== "-" && (
+                            <p className="text-slate-400">{t.cabang}</p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-slate-600">
+                          <p className="font-medium text-slate-700">
+                            {t.userTerkendala}
+                          </p>
+                          {t.teknisi !== "-" && (
+                            <p className="text-slate-400">
+                              Teknisi: {t.teknisi}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={
+                              "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
+                              urgencyColor(t.prioritas)
+                            }
+                          >
+                            {t.prioritas}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={
+                              "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
+                              statusColor(t.status)
+                            }
+                          >
+                            {t.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <TablePagination
+                totalItems={filteredItems.length}
+                currentPage={currentPage}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+                accent="rose"
+                unitLabel="tiket"
+              />
+            </>
           )}
         </div>
       </div>

@@ -18,6 +18,17 @@ import {
 } from "@/config/ticket-fields";
 import { SearchableSelect } from "@/components/searchable-select";
 
+const DEFAULT_DIVISI = [
+  "Operational",
+  "Finance - Accounting",
+  "Admin - HR",
+  "Billing",
+  "IT-CI-BD",
+  "Sales",
+  "Management",
+  "Others",
+];
+
 type Company = { id: number; nama: string };
 type Branch = { id: number; nama: string; companyId: number | null };
 type UserOpt = {
@@ -152,6 +163,16 @@ export function FormTiket({
     () => filteredBranches.map((b) => ({ value: String(b.id), label: b.nama })),
     [filteredBranches],
   );
+
+  const divisiOptions = useMemo(() => {
+    const set = new Set<string>(DEFAULT_DIVISI);
+    for (const u of users) {
+      const d = u.divisi?.trim();
+      if (d) set.add(d);
+    }
+    if (divisi.trim()) set.add(divisi.trim());
+    return Array.from(set).map((d) => ({ value: d, label: d }));
+  }, [users, divisi]);
 
   const inputClass =
     "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500";
@@ -405,12 +426,13 @@ export function FormTiket({
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
                     Divisi
                   </label>
-                  <input
+                  <SearchableSelect
                     name="divisi"
                     value={divisi}
-                    onChange={(e) => setDivisi(e.target.value)}
-                    placeholder="Divisi user"
-                    className={inputClass}
+                    onChange={setDivisi}
+                    options={divisiOptions}
+                    allowCustom
+                    placeholder="Ketik atau pilih divisi…"
                   />
                 </div>
                 <div>

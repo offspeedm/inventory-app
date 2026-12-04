@@ -1,8 +1,9 @@
 // src/app/(dashboard)/jenis-devices/[id]/daftar-device-jenis.tsx
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { PaginationBar } from "@/components/pagination-bar";
 import {
   MonitorSmartphone,
   Search,
@@ -22,7 +23,6 @@ import {
 
 export type DeviceItemDetail = {
   id: number;
-  kodeInventaris: string | null;
   nama: string;
   merk: string | null;
   tipe: string | null;
@@ -73,6 +73,9 @@ export function DaftarDeviceJenis({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("SEMUA");
   const [expandedIds, setExpandedIds] = useState<number[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const listRef = useRef<HTMLDivElement>(null);
 
   function toggleExpand(id: number) {
     setExpandedIds((prev) =>
@@ -101,7 +104,6 @@ export function DaftarDeviceJenis({
       if (!q) return true;
 
       const haystack = [
-        d.kodeInventaris,
         d.nama,
         d.merk,
         d.tipe,
@@ -120,6 +122,20 @@ export function DaftarDeviceJenis({
       return haystack.includes(q);
     });
   }, [devices, search, statusFilter]);
+
+  const totalItems = filteredDevices.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(page, totalPages);
+
+  const paginatedDevices = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredDevices.slice(start, start + pageSize);
+  }, [filteredDevices, safePage, pageSize]);
+
+  function handlePageChange(nextPage: number) {
+    setPage(nextPage);
+    listRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -156,7 +172,10 @@ export function DaftarDeviceJenis({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setStatusFilter(tab.key)}
+                onClick={() => {
+                  setStatusFilter(tab.key);
+                  handlePageChange(1);
+                }}
                 className={
                   "rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer " +
                   (active
@@ -177,14 +196,20 @@ export function DaftarDeviceJenis({
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari nama perangkat, kode inventaris, merk, SN, pengguna, lokasi, atau spesifikasi..."
+          onChange={(e) => {
+            setSearch(e.target.value);
+            handlePageChange(1);
+          }}
+          placeholder="Cari nama perangkat, merk, SN, pengguna, lokasi, atau spesifikasi..."
           className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-9 pl-10 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
         />
         {search && (
           <button
             type="button"
-            onClick={() => setSearch("")}
+            onClick={() => {
+              setSearch("");
+              handlePageChange(1);
+            }}
             className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
           >
             <X className="h-4 w-4" />
@@ -199,54 +224,53 @@ export function DaftarDeviceJenis({
             : "Tidak ada perangkat yang cocok dengan filter atau pencarian."}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredDevices.map((d) => {
-            const isExpanded = expandedIds.includes(d.id);
+        <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/40">
+          <div
+            ref={listRef}
+            className="max-h-[34rem] space-y-3 overflow-y-auto p-3"
+          >
+            {paginatedDevices.map((d) => {
+              const isExpanded = expandedIds.includes(d.id);
 
-            // Gabungkan spesifikasi terdaftar dengan atribut tersimpan pada device
-            const orderedKeys = Array.from(
-              new Set([
-                ...spesifikasi,
-                ...d.attributes.map((a) => a.key),
-              ]),
-            );
-            const attrMap = new Map(
-              d.attributes.map((a) => [a.key, a.value ?? ""]),
-            );
+              // Gabungkan spesifikasi terdaftar dengan atribut tersimpan pada device
+              const orderedKeys = Array.from(
+                new Set([
+                  ...spesifikasi,
+                  ...d.attributes.map((a) => a.key),
+                ]),
+              );
+              const attrMap = new Map(
+                d.attributes.map((a) => [a.key, a.value ?? ""]),
+              );
 
-            return (
-              <div
-                key={d.id}
-                className={
-                  "overflow-hidden rounded-xl border transition-all " +
-                  (isExpanded
-                    ? "border-indigo-200 bg-indigo-50/20 shadow-xs"
-                    : "border-slate-200 bg-white hover:border-slate-300")
-                }
-              >
-                {/* Header Kartu Device (Klik untuk buka/tutup isi detail inline) */}
+              return (
                 <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => toggleExpand(d.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      toggleExpand(d.id);
-                    }
-                  }}
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between cursor-pointer select-none"
+                  key={d.id}
+                  className={
+                    "overflow-hidden rounded-xl border transition-all " +
+                    (isExpanded
+                      ? "border-indigo-200 bg-indigo-50/20 shadow-xs"
+                      : "border-slate-200 bg-white hover:border-slate-300")
+                  }
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {d.kodeInventaris && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-medium text-white">
-                          <Tag className="h-3 w-3" /> {d.kodeInventaris}
+                  {/* Header Kartu Device (Klik untuk buka/tutup isi detail inline) */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => toggleExpand(d.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleExpand(d.id);
+                      }
+                    }}
+                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between cursor-pointer select-none"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-800">
+                          {d.nama}
                         </span>
-                      )}
-                      <span className="font-semibold text-slate-800">
-                        {d.nama}
-                      </span>
                       <span
                         className={
                           "inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium " +
@@ -392,6 +416,22 @@ export function DaftarDeviceJenis({
               </div>
             );
           })}
+          </div>
+
+          <div className="bg-white">
+            <PaginationBar
+              page={safePage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              onPageChange={handlePageChange}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                handlePageChange(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+            />
+          </div>
         </div>
       )}
     </section>

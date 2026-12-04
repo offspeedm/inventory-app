@@ -1,7 +1,7 @@
 // src/app/(dashboard)/report/report-view.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   BarChart,
   Bar,
@@ -35,7 +35,6 @@ import {
   getLaporanDevices,
   getLaporanTiket,
   getLaporanUsiaDevices,
-  getOpsiFilter,
   type LaporanDevice,
   type LaporanTiket,
   type Breakdown,
@@ -118,7 +117,10 @@ const NAMA_BULAN_PANJANG = [
 ];
 
 function formatTanggalInput(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 function fmtTanggalSingkat(value: string): string {
@@ -184,7 +186,21 @@ const PRESET_LIST: { value: Preset; label: string }[] = [
   { value: "kustom", label: "Kustom" },
 ];
 
-export function ReportView() {
+export function ReportView({
+  initialStartDate,
+  initialEndDate,
+  initialDevices,
+  initialTiket,
+  initialUsiaDevices,
+  initialOpsiFilter,
+}: {
+  initialStartDate: string;
+  initialEndDate: string;
+  initialDevices: LaporanDevice;
+  initialTiket: LaporanTiket;
+  initialUsiaDevices: DeviceBaruItem[];
+  initialOpsiFilter: OpsiFilter;
+}) {
   const [tab, setTab] = useState<Tab>("devices");
   const [deviceSubTab, setDeviceSubTab] = useState<DeviceSubTab>("ringkasan");
   const [subTabJenisAwal, setSubTabJenisAwal] = useState<string>("ALL");
@@ -193,20 +209,13 @@ export function ReportView() {
   const [subTabKategoriAwal, setSubTabKategoriAwal] = useState<string>("ALL");
 
   const [preset, setPreset] = useState<Preset>("tahun-ini");
-  const [startDate, setStartDate] = useState(
-    () => hitungPresetRange("tahun-ini").start,
-  );
-  const [endDate, setEndDate] = useState(
-    () => hitungPresetRange("tahun-ini").end,
-  );
+  const [startDate, setStartDate] = useState(initialStartDate);
+  const [endDate, setEndDate] = useState(initialEndDate);
   const [bandingkan, setBandingkan] = useState(true);
 
   const [companyIdStr, setCompanyIdStr] = useState("");
   const [branchIdStr, setBranchIdStr] = useState("");
-  const [opsiFilter, setOpsiFilter] = useState<OpsiFilter>({
-    companies: [],
-    branches: [],
-  });
+  const [opsiFilter] = useState<OpsiFilter>(initialOpsiFilter);
 
   const companyId = parseFilterId(companyIdStr);
   const branchId = parseFilterId(branchIdStr);
@@ -214,10 +223,13 @@ export function ReportView() {
     ? opsiFilter.branches.filter((b) => b.companyId === companyId)
     : opsiFilter.branches;
 
-  const [loading, setLoading] = useState(true);
-  const [dataDevices, setDataDevices] = useState<LaporanDevice | null>(null);
-  const [dataUsiaDevices, setDataUsiaDevices] = useState<DeviceBaruItem[]>([]);
-  const [dataTiket, setDataTiket] = useState<LaporanTiket | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [dataDevices, setDataDevices] = useState<LaporanDevice | null>(
+    initialDevices,
+  );
+  const [dataUsiaDevices, setDataUsiaDevices] =
+    useState<DeviceBaruItem[]>(initialUsiaDevices);
+  const [dataTiket, setDataTiket] = useState<LaporanTiket | null>(initialTiket);
   const [error, setError] = useState<string | null>(null);
 
   const [modalData, setModalData] = useState<ModalPerangkatState | null>(null);
@@ -232,6 +244,7 @@ export function ReportView() {
     cId: number | null,
     bId: number | null,
   ) {
+    if (!s || !e) return;
     setLoading(true);
     setError(null);
     try {
@@ -250,30 +263,6 @@ export function ReportView() {
       setLoading(false);
     }
   }
-
-  useEffect(() => {
-    async function muatAwal() {
-      try {
-        const [devices, tiket, usiaDevices, opsi] = await Promise.all([
-          getLaporanDevices(startDate, endDate, bandingkan, null, null),
-          getLaporanTiket(startDate, endDate, bandingkan, null, null),
-          getLaporanUsiaDevices(null, null),
-          getOpsiFilter(),
-        ]);
-        setDataDevices(devices);
-        setDataTiket(tiket);
-        setDataUsiaDevices(usiaDevices);
-        setOpsiFilter(opsi);
-      } catch (err) {
-        console.error("Gagal memuat data laporan:", err);
-        setError("Gagal memuat data laporan. Silakan coba lagi.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    muatAwal();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   function terapkanPreset(p: Preset) {
     setPreset(p);

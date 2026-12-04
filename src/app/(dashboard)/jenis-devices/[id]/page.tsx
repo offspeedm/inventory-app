@@ -55,7 +55,6 @@ export default async function JenisDeviceDetailPage({
 
   const devicesSerialized = deviceType.devices.map((d) => ({
     id: d.id,
-    kodeInventaris: d.kodeInventaris,
     nama: d.nama,
     merk: d.merk,
     tipe: d.tipe,

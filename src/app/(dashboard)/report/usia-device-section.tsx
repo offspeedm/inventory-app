@@ -3,10 +3,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import ExcelJS from "exceljs";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   Clock,
-  Download,
-  Printer,
+  FileSpreadsheet,
+  FileText,
   RotateCcw,
   AlertTriangle,
   Layers,
@@ -16,8 +19,12 @@ import {
 } from "lucide-react";
 import { hitungUsia, usiaBadgeColor } from "@/lib/format-usia";
 import type { DeviceBaruItem } from "./actions";
+import { TablePagination } from "./table-pagination";
 
 type AgeCategory = "all" | "lt1" | "1to3" | "3to5" | "gt5" | "unknown";
+
+const BIRU_HEADER: [number, number, number] = [37, 99, 235];
+const BIRU_HEX = "FF2563EB";
 
 const AGE_CATEGORY_OPTIONS: {
   value: AgeCategory;
@@ -39,14 +46,6 @@ function hitungUsiaTahunDesimal(tglBeli: Date | string | null): number | null {
   const diffMs = Date.now() - beli.getTime();
   if (diffMs < 0) return 0;
   return diffMs / (1000 * 60 * 60 * 24 * 365.25);
-}
-
-function kategoriUsiaLabel(usiaTahun: number | null): string {
-  if (usiaTahun === null) return "Tanpa Tgl Beli";
-  if (usiaTahun < 1) return "< 1 Tahun";
-  if (usiaTahun <= 3) return "1 – 3 Tahun";
-  if (usiaTahun <= 5) return "> 3 – 5 Tahun";
-  return "> 5 Tahun";
 }
 
 function formatRupiah(nominal: number | null): string {
@@ -75,6 +74,8 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
   const [sortOrder, setSortOrder] = useState<"oldest" | "newest" | "nama">(
     "oldest",
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const typeOptions = useMemo(() => {
     const set = new Set<string>();
@@ -131,7 +132,6 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
       if (q) {
         const hay = [
           d.nama,
-          d.kodeInventaris,
           d.merk,
           d.tipe,
           d.serialNumber,
@@ -170,6 +170,14 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
     sortOrder,
   ]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredDevices.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * pageSize;
+  const paginatedDevices = useMemo(
+    () => filteredDevices.slice(startIndex, startIndex + pageSize),
+    [filteredDevices, startIndex, pageSize],
+  );
+
   const summary = useMemo(() => {
     const denganTgl = filteredDevices.filter((d) => d.usiaTahun !== null);
     const totalUsia = denganTgl.reduce((acc, d) => acc + (d.usiaTahun ?? 0), 0);
@@ -199,71 +207,134 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
     setTypeFilter("");
     setStatusFilter("");
     setSortOrder("oldest");
+    setPage(1);
   }
 
-  function exportCsv() {
-    const headers = [
-      "No",
-      "Kode Inventaris",
-      "Nama Perangkat",
-      "Jenis",
-      "Merk",
-      "Tipe/Model",
-      "No. Seri",
-      "Tanggal Beli",
-      "Usia",
-      "Kategori Usia",
-      "Status",
-      "Perusahaan",
-      "Cabang",
-      "Pengguna",
-      "Harga Beli (Rp)",
+  async function exportExcel() {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Usia Perangkat");
+
+    sheet.columns = [
+      { header: "No", key: "no", width: 6 },
+      { header: "Nama Perangkat", key: "nama", width: 26 },
+      { header: "Jenis", key: "jenis", width: 14 },
+      { header: "Merk", key: "merk", width: 14 },
+      { header: "Tipe/Model", key: "tipe", width: 18 },
+      { header: "No. Seri", key: "serialNumber", width: 18 },
+      { header: "Tanggal Beli", key: "tglBeli", width: 15 },
+      { header: "Usia", key: "usia", width: 18 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Perusahaan", key: "perusahaan", width: 30 },
+      { header: "Cabang", key: "cabang", width: 16 },
+      { header: "Pengguna", key: "pengguna", width: 20 },
+      { header: "Harga Beli", key: "hargaBeli", width: 18 },
     ];
 
-    const rows = filteredDevices.map((d, idx) => {
-      const tglObj = d.tglBeli ? new Date(d.tglBeli) : null;
-      return [
-        idx + 1,
-        d.kodeInventaris ?? "-",
-        d.nama,
-        d.jenis,
-        d.merk ?? "-",
-        d.tipe ?? "-",
-        d.serialNumber ?? "-",
-        formatTanggalID(d.tglBeli),
-        hitungUsia(tglObj),
-        kategoriUsiaLabel(d.usiaTahun),
-        d.status,
-        d.perusahaan,
-        d.cabang,
-        d.pengguna,
-        d.hargaBeli ?? 0,
-      ];
+    sheet.getRow(1).eachCell((cell) => {
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: BIRU_HEX },
+      };
+      cell.font = { color: { argb: "FFFFFFFF" }, bold: true };
     });
 
-    const escapeCsv = (val: unknown) =>
-      `"${String(val ?? "").replace(/"/g, '""')}"`;
+    filteredDevices.forEach((d, idx) => {
+      const tglObj = d.tglBeli ? new Date(d.tglBeli) : null;
+      sheet.addRow({
+        no: idx + 1,
+        nama: d.nama,
+        jenis: d.jenis,
+        merk: d.merk ?? "-",
+        tipe: d.tipe ?? "-",
+        serialNumber: d.serialNumber ?? "-",
+        tglBeli: formatTanggalID(d.tglBeli),
+        usia: hitungUsia(tglObj),
+        status: d.status,
+        perusahaan: d.perusahaan,
+        cabang: d.cabang,
+        pengguna: d.pengguna,
+        hargaBeli: d.hargaBeli ?? 0,
+      });
+    });
 
-    const csvContent =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((row) => row.map(escapeCsv).join(","))
-        .join("\r\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     const today = new Date().toISOString().slice(0, 10);
     link.href = url;
-    link.download = `laporan-usia-perangkat-${today}.csv`;
+    link.download = `laporan-usia-perangkat-${today}.xlsx`;
+    document.body.appendChild(link);
     link.click();
+    document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  }
+
+  function exportPdf() {
+    const doc = new jsPDF({ orientation: "landscape" });
+    const kategoriAktif =
+      AGE_CATEGORY_OPTIONS.find((o) => o.value === ageCategory)?.label ??
+      "Semua Usia";
+
+    doc.setFontSize(14);
+    doc.text("Laporan Usia Perangkat", 14, 15);
+    doc.setFontSize(9);
+    doc.text(
+      `Kelompok Usia: ${kategoriAktif} · Total: ${summary.total} unit · Rata-rata Usia: ${summary.rataRataUsia.toFixed(1)} tahun · Total Nilai: ${formatRupiah(summary.totalNilaiBeli)}`,
+      14,
+      21,
+    );
+
+    autoTable(doc, {
+      startY: 26,
+      head: [
+        [
+          "No",
+          "Perangkat",
+          "Jenis",
+          "Merk / Tipe",
+          "No. Seri",
+          "Perusahaan & Cabang",
+          "Pengguna",
+          "Tgl Beli",
+          "Usia",
+          "Status",
+          "Harga Beli",
+        ],
+      ],
+      body: filteredDevices.map((d, idx) => {
+        const tglObj = d.tglBeli ? new Date(d.tglBeli) : null;
+        return [
+          idx + 1,
+          d.nama,
+          d.jenis,
+          [d.merk, d.tipe].filter(Boolean).join(" ") || "-",
+          d.serialNumber ?? "-",
+          [d.perusahaan, d.cabang !== "-" ? d.cabang : null]
+            .filter(Boolean)
+            .join(" - "),
+          d.pengguna,
+          formatTanggalID(d.tglBeli),
+          hitungUsia(tglObj),
+          d.status,
+          formatRupiah(d.hargaBeli),
+        ];
+      }),
+      headStyles: { fillColor: BIRU_HEADER },
+      styles: { fontSize: 7.5 },
+    });
+
+    const today = new Date().toISOString().slice(0, 10);
+    doc.save(`laporan-usia-perangkat-${today}.pdf`);
   }
 
   return (
     <div className="space-y-5">
       {/* Panel Parameter Usia Perangkat */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs print:hidden">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-indigo-600" />
@@ -272,7 +343,7 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={resetParameter}
@@ -283,21 +354,19 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
             </button>
             <button
               type="button"
-              onClick={exportCsv}
+              onClick={exportExcel}
               disabled={filteredDevices.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
+              <FileSpreadsheet className="h-3.5 w-3.5" /> Export Excel
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={exportPdf}
               disabled={filteredDevices.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Printer className="h-3.5 w-3.5" />
-              Cetak
+              <FileText className="h-3.5 w-3.5" /> Export PDF
             </button>
           </div>
         </div>
@@ -318,6 +387,7 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
                     setAgeCategory(opt.value);
                     setMinYears("");
                     setMaxYears("");
+                    setPage(1);
                   }}
                   className={
                     "rounded-xl border p-2.5 text-left transition cursor-pointer " +
@@ -357,6 +427,7 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
               onChange={(e) => {
                 setMinYears(e.target.value);
                 if (e.target.value !== "") setAgeCategory("all");
+                setPage(1);
               }}
               placeholder="mis. 3"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
@@ -375,6 +446,7 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
               onChange={(e) => {
                 setMaxYears(e.target.value);
                 if (e.target.value !== "") setAgeCategory("all");
+                setPage(1);
               }}
               placeholder="mis. 5"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
@@ -387,7 +459,10 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
             </label>
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setPage(1);
+              }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
             >
               <option value="">Semua Jenis</option>
@@ -405,7 +480,10 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
             </label>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
             >
               <option value="">Semua Status</option>
@@ -423,9 +501,10 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
             </label>
             <select
               value={sortOrder}
-              onChange={(e) =>
-                setSortOrder(e.target.value as "oldest" | "newest" | "nama")
-              }
+              onChange={(e) => {
+                setSortOrder(e.target.value as "oldest" | "newest" | "nama");
+                setPage(1);
+              }}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
             >
               <option value="oldest">Usia Tertua → Termuda</option>
@@ -443,14 +522,20 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Nama, SN, user..."
                 className="w-full rounded-lg border border-slate-300 py-2 pr-7 pl-8 text-xs focus:border-indigo-500 focus:outline-none"
               />
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    setSearch("");
+                    setPage(1);
+                  }}
                   className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -523,7 +608,7 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
       </div>
 
       {/* Tabel Hasil Laporan */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-slate-200 bg-slate-50/80 text-left text-xs font-semibold text-slate-600">
@@ -534,7 +619,6 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
                 <th className="px-4 py-3">Penempatan / Pengguna</th>
                 <th className="px-4 py-3">Tgl Beli</th>
                 <th className="px-4 py-3">Usia Device</th>
-                <th className="px-4 py-3">Kategori</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Harga Beli</th>
               </tr>
@@ -543,21 +627,23 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
               {filteredDevices.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={8}
                     className="px-4 py-12 text-center text-sm text-slate-400"
                   >
                     Tidak ada perangkat pada parameter usia yang dipilih.
                   </td>
                 </tr>
               ) : (
-                filteredDevices.map((d, idx) => {
+                paginatedDevices.map((d, idx) => {
                   const tglObj = d.tglBeli ? new Date(d.tglBeli) : null;
                   return (
                     <tr
                       key={d.id}
                       className="border-t border-slate-100 hover:bg-slate-50/60"
                     >
-                      <td className="px-4 py-3 text-slate-500">{idx + 1}</td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {startIndex + idx + 1}
+                      </td>
                       <td className="px-4 py-3">
                         <Link
                           href={`/devices/${d.id}`}
@@ -597,9 +683,6 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
                           <Clock className="h-3 w-3" /> {hitungUsia(tglObj)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
-                        {kategoriUsiaLabel(d.usiaTahun)}
-                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                           {d.status}
@@ -615,6 +698,22 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
             </tbody>
           </table>
         </div>
+
+        {filteredDevices.length > 10 && (
+          <div className="px-4 pb-4">
+            <TablePagination
+              totalItems={filteredDevices.length}
+              currentPage={currentPage}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+              unitLabel="unit"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
