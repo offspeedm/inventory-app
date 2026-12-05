@@ -2,22 +2,12 @@
 import prisma from "@/lib/prisma";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, MonitorSmartphone, Wrench } from "lucide-react";
-import { statusColor, urgencyColor } from "@/config/ticket-fields";
+import { ArrowLeft } from "lucide-react";
 import { DetailFormUser } from "./detail-form";
-import { DeviceLinkModalTrigger } from "@/components/device-link-modal-trigger";
+import { RiwayatUserSections } from "./riwayat-user-sections";
 import { isDeviceAktif } from "@/lib/status-filter";
 import { requireSession } from "@/lib/session";
 import { normalizeRole } from "@/lib/role";
-
-function formatTanggal(value: Date | null): string {
-  if (!value) return "Sekarang";
-  return new Date(value).toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 function peranDalamTiket(
   tiket: {
@@ -92,7 +82,15 @@ export default async function UserDetailPage({
         where: {
           OR: [{ userId }, { userTerkendalaId: userId }, { teknisiId: userId }],
         },
-        include: { device: { select: { id: true, nama: true } } },
+        include: {
+          device: { select: { id: true, nama: true, kodeInventaris: true } },
+          user: { select: { nama: true } },
+          userTerkendala: { select: { nama: true } },
+          teknisi: { select: { nama: true } },
+          company: { select: { nama: true } },
+          branch: { select: { nama: true } },
+          _count: { select: { attachments: true } },
+        },
         orderBy: { tglLapor: "desc" },
       }),
       prisma.company.findMany({
@@ -109,6 +107,47 @@ export default async function UserDetailPage({
 
   const perangkatAktif = user.devices.filter((d) => isDeviceAktif(d.status));
   const tiketAktif = tiket.filter((t) => t.status !== "Selesai").length;
+
+  const serializedDevices = user.devices.map((d) => ({
+    id: d.id,
+    nama: d.nama,
+    kodeInventaris: d.kodeInventaris,
+    merk: d.merk,
+    tipe: d.tipe,
+    status: d.status,
+    typeName: d.type?.nama ?? null,
+  }));
+
+  const serializedAssignments = riwayatPerangkat.map((item) => ({
+    id: item.id,
+    tglMulai: item.tglMulai.toISOString(),
+    tglSelesai: item.tglSelesai ? item.tglSelesai.toISOString() : null,
+    device: item.device,
+  }));
+
+  const serializedTickets = tiket.map((t) => ({
+    id: t.id,
+    noTiket: t.noTiket,
+    judul: t.judul,
+    kategori: t.kategori,
+    kendala: t.kendala,
+    diagnosa: t.diagnosa,
+    solusi: t.solusi,
+    catatanTeknisi: t.catatanTeknisi,
+    divisi: t.divisi,
+    prioritas: t.prioritas,
+    status: t.status,
+    tglLapor: t.tglLapor.toISOString(),
+    tglSelesai: t.tglSelesai ? t.tglSelesai.toISOString() : null,
+    peran: peranDalamTiket(t, user.id),
+    device: t.device,
+    pelapor: t.user,
+    userTerkendala: t.userTerkendala,
+    teknisi: t.teknisi,
+    company: t.company,
+    branch: t.branch,
+    attachmentsCount: t._count.attachments,
+  }));
 
   return (
     <div>
@@ -140,230 +179,13 @@ export default async function UserDetailPage({
         isAdmin={isAdmin}
       />
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Seksi
-          title="Perangkat Terdaftar Saat Ini"
-          icon={MonitorSmartphone}
-          count={perangkatAktif.length}
-          accent="bg-indigo-50 text-indigo-600"
-        >
-          {user.devices.length === 0 ? (
-            <Kosong text="Belum ada perangkat yang terdaftar pada user ini." />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
-                <thead className="bg-slate-50 text-left text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2">Perangkat</th>
-                    <th className="px-3 py-2">Jenis</th>
-                    <th className="px-3 py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {user.devices.map((device) => (
-                    <tr key={device.id} className="border-t border-slate-100">
-                      <td className="px-3 py-2.5">
-                        <DeviceLinkModalTrigger
-                          deviceId={device.id}
-                          className="cursor-pointer text-left font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                        >
-                          {device.nama}
-                        </DeviceLinkModalTrigger>
-                        <p className="text-xs font-mono text-slate-400">
-                          {device.kodeInventaris ?? "Tanpa kode inventaris"}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          {[device.merk, device.tipe]
-                            .filter(Boolean)
-                            .join(" · ") || "-"}
-                        </p>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-600">
-                        {device.type?.nama ?? "-"}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                          {device.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Seksi>
-
-        <Seksi
-          title="Riwayat Penggunaan Perangkat"
-          icon={MonitorSmartphone}
-          count={riwayatPerangkat.length}
-          accent="bg-violet-50 text-violet-600"
-        >
-          {riwayatPerangkat.length === 0 ? (
-            <Kosong text="Belum ada riwayat penggunaan perangkat." />
-          ) : (
-            <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
-              {riwayatPerangkat.map((item) => (
-                <li key={item.id} className="py-3">
-                  <DeviceLinkModalTrigger
-                    deviceId={item.device.id}
-                    className="cursor-pointer text-left font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                  >
-                    {item.device.nama}
-                  </DeviceLinkModalTrigger>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    {formatTanggal(item.tglMulai)} sampai{" "}
-                    {formatTanggal(item.tglSelesai)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Seksi>
-      </div>
-
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-            <Wrench className="h-4 w-4" />
-          </span>
-          <h2 className="font-semibold text-slate-800">
-            Riwayat Troubleshooting
-            <span className="ml-1 font-normal text-slate-400">
-              ({tiket.length})
-            </span>
-          </h2>
-        </div>
-
-        {tiket.length === 0 ? (
-          <Kosong text="Belum ada tiket troubleshooting yang berkaitan dengan user ini." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
-              <thead className="bg-slate-50 text-left text-slate-600">
-                <tr>
-                  <th className="px-3 py-2">Tiket</th>
-                  <th className="px-3 py-2">Peran</th>
-                  <th className="px-3 py-2">Perangkat</th>
-                  <th className="px-3 py-2">Urgency</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Tanggal</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tiket.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="border-t border-slate-100 hover:bg-slate-50/60"
-                  >
-                    <td className="px-3 py-2.5">
-                      {isAdmin ? (
-                        <Link
-                          href={`/troubleshooting/${item.id}`}
-                          className="font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                        >
-                          {item.judul}
-                        </Link>
-                      ) : (
-                        <span className="font-medium text-slate-700">
-                          {item.judul}
-                        </span>
-                      )}
-                      <p className="text-xs font-mono text-slate-400">
-                        {item.noTiket ?? "Tanpa nomor tiket"}
-                      </p>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap gap-1">
-                        {peranDalamTiket(item, user.id).map((peran) => (
-                          <span
-                            key={peran}
-                            className="inline-block rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600"
-                          >
-                            {peran}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {item.device ? (
-                        <DeviceLinkModalTrigger
-                          deviceId={item.device.id}
-                          className="cursor-pointer text-left text-slate-600 hover:text-indigo-600 hover:underline"
-                        >
-                          {item.device.nama}
-                        </DeviceLinkModalTrigger>
-                      ) : (
-                        <span className="text-slate-400">-</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
-                          urgencyColor(item.prioritas)
-                        }
-                      >
-                        {item.prioritas}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2 py-0.5 text-[11px] font-medium " +
-                          statusColor(item.status)
-                        }
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-slate-500">
-                      {formatTanggal(item.tglLapor)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <RiwayatUserSections
+        devices={serializedDevices}
+        perangkatAktifCount={perangkatAktif.length}
+        assignments={serializedAssignments}
+        tickets={serializedTickets}
+        isAdmin={isAdmin}
+      />
     </div>
   );
-}
-
-function Seksi({
-  title,
-  icon: Icon,
-  count,
-  accent,
-  children,
-}: {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-  count: number;
-  accent: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-2">
-        <span
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${accent}`}
-        >
-          <Icon className="h-4 w-4" />
-        </span>
-        <h2 className="font-semibold text-slate-800">
-          {title}
-          <span className="ml-1 font-normal text-slate-400">({count})</span>
-        </h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Kosong({ text }: { text: string }) {
-  return <p className="py-8 text-center text-sm text-slate-400">{text}</p>;
 }

@@ -11,6 +11,7 @@ import { GaleriLampiran } from "./galeri-lampiran";
 import { RiwayatPenggunaCard, RiwayatPenempatanCard } from "./riwayat-device";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
 import { requireSession } from "@/lib/session";
+import { PaginasiRiwayat } from "./paginasi-riwayat";
 
 function fmtTanggal(d: Date | null): string {
   if (!d) return "sekarang";
@@ -188,66 +189,63 @@ export default async function DeviceDetailPage({
           isAdmin={isAdmin}
         />
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center gap-2">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
               <Wrench className="h-4 w-4" />
             </span>
             <h2 className="font-semibold text-slate-800">
-              Riwayat Troubleshooting
+              Riwayat Troubleshooting{" "}
+              <span className="text-sm font-normal text-slate-400">
+                ({device.tickets.length})
+              </span>
             </h2>
           </div>
 
-          {device.tickets.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-400">
-              Belum ada tiket troubleshoot.
-            </p>
-          ) : (
-            <ul className="max-h-80 space-y-3 overflow-y-auto pr-2">
-              {device.tickets.map((t) => (
-                <li
-                  key={t.id}
-                  className="relative border-l-2 border-slate-100 pl-4"
-                >
-                  <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-rose-500" />
-                  {isAdmin ? (
-                    <Link
-                      href={`/troubleshooting/${t.id}`}
-                      className="text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                    >
-                      {t.judul}
-                    </Link>
-                  ) : (
-                    <span className="text-sm font-medium text-slate-700">
-                      {t.judul}
-                    </span>
-                  )}
-                  <p className="text-xs text-slate-400">
-                    {fmtTanggal(t.tglLapor)}
-                    {t.noTiket ? ` · ${t.noTiket}` : ""}
-                  </p>
-                  <div className="mt-1 flex gap-1.5">
-                    <span
-                      className={
-                        "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                        statusColor(t.status)
-                      }
-                    >
-                      {t.status}
-                    </span>
-                    <span
-                      className={
-                        "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                        urgencyColor(t.prioritas)
-                      }
-                    >
-                      {t.prioritas}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PaginasiRiwayat emptyText="Belum ada tiket troubleshoot.">
+            {device.tickets.map((t) => (
+              <li
+                key={t.id}
+                className="relative border-l-2 border-slate-100 pl-4"
+              >
+                <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-rose-500" />
+                {isAdmin ? (
+                  <Link
+                    href={`/troubleshooting/${t.id}`}
+                    className="text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline"
+                  >
+                    {t.judul}
+                  </Link>
+                ) : (
+                  <span className="text-sm font-medium text-slate-700">
+                    {t.judul}
+                  </span>
+                )}
+                <p className="text-xs text-slate-400">
+                  {fmtTanggal(t.tglLapor)}
+                  {t.noTiket ? ` · ${t.noTiket}` : ""}
+                </p>
+                <div className="mt-1 flex gap-1.5">
+                  <span
+                    className={
+                      "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                      statusColor(t.status)
+                    }
+                  >
+                    {t.status}
+                  </span>
+                  <span
+                    className={
+                      "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                      urgencyColor(t.prioritas)
+                    }
+                  >
+                    {t.prioritas}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </PaginasiRiwayat>
         </div>
       </div>
     </div>
