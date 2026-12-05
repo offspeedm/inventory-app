@@ -1,3 +1,4 @@
+// src/app/(dashboard)/troubleshooting/[id]/page.tsx
 import prisma from "@/lib/prisma";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,6 +8,24 @@ import { DetailFormTiket } from "./detail-form";
 import { FormLampiranTiket } from "./form-lampiran";
 import { GaleriLampiranTiket } from "./galeri-lampiran";
 import { RiwayatTroubleshootCards } from "./riwayat-cards";
+
+const RIWAYAT_TICKET_SELECT = {
+  id: true,
+  noTiket: true,
+  judul: true,
+  kategori: true,
+  status: true,
+  prioritas: true,
+  tglLapor: true,
+  tglSelesai: true,
+  kendala: true,
+  diagnosa: true,
+  solusi: true,
+  catatanTeknisi: true,
+  teknisi: { select: { nama: true } },
+  userTerkendala: { select: { nama: true } },
+  device: { select: { nama: true } },
+} as const;
 
 export default async function TicketDetailPage({
   params,
@@ -93,14 +112,7 @@ export default async function TicketDetailPage({
     ticket.deviceId
       ? prisma.ticket.findMany({
           where: { deviceId: ticket.deviceId, id: { not: ticket.id } },
-          select: {
-            id: true,
-            noTiket: true,
-            judul: true,
-            status: true,
-            prioritas: true,
-            tglLapor: true,
-          },
+          select: RIWAYAT_TICKET_SELECT,
           orderBy: { tglLapor: "desc" },
         })
       : Promise.resolve([]),
@@ -110,14 +122,7 @@ export default async function TicketDetailPage({
             userTerkendalaId: ticket.userTerkendalaId,
             id: { not: ticket.id },
           },
-          select: {
-            id: true,
-            noTiket: true,
-            judul: true,
-            status: true,
-            prioritas: true,
-            tglLapor: true,
-          },
+          select: RIWAYAT_TICKET_SELECT,
           orderBy: { tglLapor: "desc" },
         })
       : Promise.resolve([]),
@@ -175,11 +180,13 @@ export default async function TicketDetailPage({
   const serializedRiwayatPerangkat = riwayatPerangkat.map((t) => ({
     ...t,
     tglLapor: t.tglLapor.toISOString(),
+    tglSelesai: t.tglSelesai ? t.tglSelesai.toISOString() : null,
   }));
 
   const serializedRiwayatUser = riwayatUser.map((t) => ({
     ...t,
     tglLapor: t.tglLapor.toISOString(),
+    tglSelesai: t.tglSelesai ? t.tglSelesai.toISOString() : null,
   }));
 
   const deviceDetail = deviceDetailRaw

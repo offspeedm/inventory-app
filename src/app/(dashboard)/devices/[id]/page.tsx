@@ -2,25 +2,18 @@
 import prisma from "@/lib/prisma";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Wrench, Paperclip } from "lucide-react";
+import { ArrowLeft, Paperclip } from "lucide-react";
 import { hitungUsia, usiaBadgeColor } from "@/lib/format-usia";
-import { urgencyColor, statusColor } from "@/config/ticket-fields";
 import { DetailFormDevice } from "./detail-form";
 import { FormLampiran } from "./form-lampiran";
 import { GaleriLampiran } from "./galeri-lampiran";
-import { RiwayatPenggunaCard, RiwayatPenempatanCard } from "./riwayat-device";
+import {
+  RiwayatPenggunaCard,
+  RiwayatPenempatanCard,
+  RiwayatTroubleshootingCard,
+} from "./riwayat-device";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
 import { requireSession } from "@/lib/session";
-import { PaginasiRiwayat } from "./paginasi-riwayat";
-
-function fmtTanggal(d: Date | null): string {
-  if (!d) return "sekarang";
-  return new Date(d).toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 export default async function DeviceDetailPage({
   params,
@@ -149,7 +142,7 @@ export default async function DeviceDetailPage({
             <Paperclip className="h-4 w-4" />
           </span>
           <h2 className="font-semibold text-slate-800">
-            Foto & Lampiran{" "}
+            Foto &amp; Lampiran{" "}
             <span className="text-sm font-normal text-slate-400">
               ({device.attachments.length})
             </span>
@@ -189,64 +182,7 @@ export default async function DeviceDetailPage({
           isAdmin={isAdmin}
         />
 
-        <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-              <Wrench className="h-4 w-4" />
-            </span>
-            <h2 className="font-semibold text-slate-800">
-              Riwayat Troubleshooting{" "}
-              <span className="text-sm font-normal text-slate-400">
-                ({device.tickets.length})
-              </span>
-            </h2>
-          </div>
-
-          <PaginasiRiwayat emptyText="Belum ada tiket troubleshoot.">
-            {device.tickets.map((t) => (
-              <li
-                key={t.id}
-                className="relative border-l-2 border-slate-100 pl-4"
-              >
-                <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-rose-500" />
-                {isAdmin ? (
-                  <Link
-                    href={`/troubleshooting/${t.id}`}
-                    className="text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline"
-                  >
-                    {t.judul}
-                  </Link>
-                ) : (
-                  <span className="text-sm font-medium text-slate-700">
-                    {t.judul}
-                  </span>
-                )}
-                <p className="text-xs text-slate-400">
-                  {fmtTanggal(t.tglLapor)}
-                  {t.noTiket ? ` · ${t.noTiket}` : ""}
-                </p>
-                <div className="mt-1 flex gap-1.5">
-                  <span
-                    className={
-                      "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                      statusColor(t.status)
-                    }
-                  >
-                    {t.status}
-                  </span>
-                  <span
-                    className={
-                      "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                      urgencyColor(t.prioritas)
-                    }
-                  >
-                    {t.prioritas}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </PaginasiRiwayat>
-        </div>
+        <RiwayatTroubleshootingCard tickets={device.tickets} />
       </div>
     </div>
   );

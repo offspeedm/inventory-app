@@ -541,7 +541,7 @@ async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPeruba
         device: { select: { nama: true, kodeInventaris: true } },
         user: { select: { nama: true } },
       },
-      orderBy: { tglMulai: "asc" },
+      orderBy: [{ tglMulai: "asc" }, { id: "asc" }],
     }),
     prisma.devicePlacement.findMany({
       where: {
@@ -553,7 +553,7 @@ async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPeruba
         company: { select: { nama: true } },
         branch: { select: { nama: true } },
       },
-      orderBy: { tglMulai: "asc" },
+      orderBy: [{ tglMulai: "asc" }, { id: "asc" }],
     }),
   ]);
 
@@ -563,17 +563,26 @@ async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPeruba
     if (!a.tglMulai) continue;
 
     const sebelumnya = await prisma.deviceAssignment.findFirst({
-      where: { deviceId: a.deviceId, tglMulai: { lt: a.tglMulai } },
+      where: {
+        deviceId: a.deviceId,
+        OR: [
+          { tglMulai: { lt: a.tglMulai } },
+          { tglMulai: a.tglMulai, id: { lt: a.id } },
+        ],
+      },
       include: { user: { select: { nama: true } } },
-      orderBy: { tglMulai: "desc" },
+      orderBy: [{ tglMulai: "desc" }, { id: "desc" }],
     });
+
+    // Abaikan jika ini adalah alokasi user pertama (belum ada riwayat sebelumnya)
+    if (!sebelumnya) continue;
 
     hasil.push({
       deviceId: a.deviceId,
       deviceNama: a.device.nama,
       kodeInventaris: a.device.kodeInventaris,
       jenisPerubahan: "User",
-      dari: sebelumnya?.user?.nama ?? "Belum ada",
+      dari: sebelumnya.user?.nama ?? "-",
       ke: a.user?.nama ?? "-",
       tanggal: a.tglMulai,
     });
@@ -583,22 +592,29 @@ async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPeruba
     if (!p.tglMulai) continue;
 
     const sebelumnya = await prisma.devicePlacement.findFirst({
-      where: { deviceId: p.deviceId, tglMulai: { lt: p.tglMulai } },
+      where: {
+        deviceId: p.deviceId,
+        OR: [
+          { tglMulai: { lt: p.tglMulai } },
+          { tglMulai: p.tglMulai, id: { lt: p.id } },
+        ],
+      },
       include: {
         company: { select: { nama: true } },
         branch: { select: { nama: true } },
       },
-      orderBy: { tglMulai: "desc" },
+      orderBy: [{ tglMulai: "desc" }, { id: "desc" }],
     });
 
-    const perusahaanBerubah = !sebelumnya || sebelumnya.companyId !== p.companyId;
+    // Abaikan jika ini adalah penempatan pertama (belum ada riwayat perusahaan/cabang sebelumnya)
+    if (!sebelumnya) continue;
+
+    const perusahaanBerubah = sebelumnya.companyId !== p.companyId;
     const jenisPerubahan: JenisPerubahan = perusahaanBerubah ? "Perusahaan" : "Cabang";
 
     const keText = [p.company?.nama, p.branch?.nama].filter(Boolean).join(" - ") || "-";
-    const dariText = sebelumnya
-      ? [sebelumnya.company?.nama, sebelumnya.branch?.nama].filter(Boolean).join(" - ") ||
-        "Belum ada"
-      : "Belum ada";
+    const dariText =
+      [sebelumnya.company?.nama, sebelumnya.branch?.nama].filter(Boolean).join(" - ") || "-";
 
     hasil.push({
       deviceId: p.deviceId,

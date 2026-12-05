@@ -1,10 +1,22 @@
 // src/app/(dashboard)/devices/[id]/riwayat-device.tsx
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { User, Building2, Pencil, Trash2, Plus, Check, X } from "lucide-react";
+import {
+  User,
+  Building2,
+  Pencil,
+  Trash2,
+  Plus,
+  Check,
+  X,
+  Wrench,
+  ExternalLink,
+  Calendar,
+  Tag,
+} from "lucide-react";
 import {
   tambahRiwayatPengguna,
   updateRiwayatPengguna,
@@ -14,6 +26,8 @@ import {
   hapusRiwayatPenempatan,
 } from "./actions";
 import { SearchableSelect } from "@/components/searchable-select";
+import { PaginasiRiwayat } from "./paginasi-riwayat";
+import { urgencyColor, statusColor } from "@/config/ticket-fields";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
@@ -36,6 +50,21 @@ export type PlacementItem = {
   branch: { nama: string } | null;
 };
 
+export type TicketItem = {
+  id: number;
+  noTiket: string | null;
+  judul: string;
+  kategori?: string | null;
+  status: string;
+  prioritas: string;
+  tglLapor: Date | string;
+  tglSelesai?: Date | string | null;
+  deskripsi?: string | null;
+  keluhan?: string | null;
+  solusi?: string | null;
+  tindakan?: string | null;
+};
+
 function fmtTanggal(d: Date | string | null): string {
   if (!d) return "sekarang";
   return new Date(d).toLocaleDateString("id-ID", {
@@ -48,6 +77,27 @@ function fmtTanggal(d: Date | string | null): string {
 function toDateInput(d: Date | string | null): string {
   if (!d) return "";
   return new Date(d).toISOString().slice(0, 10);
+}
+
+function hitungDurasi(
+  mulai: Date | string | null,
+  selesai: Date | string | null,
+): string {
+  if (!mulai) return "-";
+  const start = new Date(mulai);
+  const end = selesai ? new Date(selesai) : new Date();
+  const diffDays = Math.max(
+    0,
+    Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
+  );
+  if (diffDays < 30) return `${diffDays} hari`;
+  const bulan = Math.floor(diffDays / 30);
+  const tahun = Math.floor(bulan / 12);
+  const sisaBulan = bulan % 12;
+  if (tahun > 0) {
+    return sisaBulan > 0 ? `${tahun} thn ${sisaBulan} bln` : `${tahun} thn`;
+  }
+  return `${bulan} bln`;
 }
 
 const inputClass =
@@ -71,15 +121,37 @@ export function RiwayatPenggunaCard({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [selectedAssignment, setSelectedAssignment] =
+    useState<AssignmentItem | null>(null);
 
   const [userId, setUserId] = useState("");
   const [tglMulai, setTglMulai] = useState("");
   const [tglSelesai, setTglSelesai] = useState("");
 
-  const userOptions = useMemo(
-    () => users.map((u) => ({ value: String(u.id), label: u.nama })),
-    [users],
-  );
+  useEffect(() => {
+    if (!selectedAssignment) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setSelectedAssignment(null);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedAssignment]);
+
+  const userOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of users) {
+      map.set(String(u.id), u.nama);
+    }
+    for (const a of assignments) {
+      if (a.userId && a.user?.nama && !map.has(String(a.userId))) {
+        map.set(String(a.userId), a.user.nama);
+      }
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({
+      value,
+      label,
+    }));
+  }, [users, assignments]);
 
   function mulaiEdit(item: AssignmentItem) {
     if (!isAdmin) return;
@@ -226,90 +298,195 @@ export function RiwayatPenggunaCard({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-            <User className="h-4 w-4" />
-          </span>
-          <h2 className="font-semibold text-slate-800">Riwayat Pengguna</h2>
+    <>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+              <User className="h-4 w-4" />
+            </span>
+            <h2 className="font-semibold text-slate-800">Riwayat Pengguna</h2>
+          </div>
+
+          {isAdmin && !adding && (
+            <button
+              type="button"
+              onClick={mulaiTambah}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100"
+            >
+              <Plus className="h-3.5 w-3.5" /> Tambah
+            </button>
+          )}
         </div>
 
-        {isAdmin && !adding && (
-          <button
-            type="button"
-            onClick={mulaiTambah}
-            className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-100"
-          >
-            <Plus className="h-3.5 w-3.5" /> Tambah
-          </button>
+        {isAdmin && adding && <div className="mb-4">{renderForm()}</div>}
+
+        {assignments.length === 0 && !adding ? (
+          <p className="py-4 text-center text-sm text-slate-400">
+            Belum ada riwayat pengguna.
+          </p>
+        ) : (
+          <ul className="max-h-80 space-y-3 overflow-y-auto pr-1">
+            {assignments.map((a) => (
+              <li
+                key={a.id}
+                className="group relative border-l-2 border-slate-100 pl-4"
+              >
+                <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-amber-500" />
+
+                {isAdmin && editingId === a.id ? (
+                  renderForm(a.id)
+                ) : (
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAssignment(a)}
+                        className="text-left text-sm font-medium text-slate-700 transition-colors hover:text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        {a.user?.nama ?? "Tidak diketahui"}
+                      </button>
+                      <p className="text-xs text-slate-400">
+                        {fmtTanggal(a.tglMulai)} — {fmtTanggal(a.tglSelesai)}
+                      </p>
+                    </div>
+
+                    {isAdmin && (
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => mulaiEdit(a)}
+                          title="Edit riwayat pengguna"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(a.id)}
+                          title="Hapus riwayat pengguna"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
-      {isAdmin && adding && <div className="mb-4">{renderForm()}</div>}
-
-      {assignments.length === 0 && !adding ? (
-        <p className="py-4 text-center text-sm text-slate-400">
-          Belum ada riwayat pengguna.
-        </p>
-      ) : (
-        <ul className="max-h-80 space-y-3 overflow-y-auto pr-1">
-          {assignments.map((a) => (
-            <li
-              key={a.id}
-              className="group relative border-l-2 border-slate-100 pl-4"
-            >
-              <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-amber-500" />
-
-              {isAdmin && editingId === a.id ? (
-                renderForm(a.id)
-              ) : (
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    {a.userId ? (
-                      <Link
-                        href={`/users/${a.userId}`}
-                        className="inline-block text-sm font-medium text-slate-700 transition-colors hover:text-indigo-600 hover:underline"
-                      >
-                        {a.user?.nama ?? "Tidak diketahui"}
-                      </Link>
-                    ) : (
-                      <p className="text-sm font-medium text-slate-700">
-                        {a.user?.nama ?? "Tidak diketahui"}
-                      </p>
-                    )}
-                    <p className="text-xs text-slate-400">
-                      {fmtTanggal(a.tglMulai)} — {fmtTanggal(a.tglSelesai)}
-                    </p>
-                  </div>
-
-                  {isAdmin && (
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
-                      <button
-                        type="button"
-                        onClick={() => mulaiEdit(a)}
-                        title="Edit riwayat pengguna"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(a.id)}
-                        title="Hapus riwayat pengguna"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
+      {/* Pop-up Detail User (Read-Only, 2 Tombol) */}
+      {selectedAssignment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedAssignment(null)}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <User className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-slate-800">
+                    Detail Riwayat Pengguna
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Informasi penggunaan perangkat
+                  </p>
                 </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAssignment(null)}
+                aria-label="Tutup pop-up"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5 text-sm">
+              <div>
+                <p className="text-xs text-slate-400">Nama Pengguna</p>
+                <p className="mt-0.5 text-base font-bold text-slate-800">
+                  {selectedAssignment.user?.nama ?? "Tidak diketahui"}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={
+                    "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                    (!selectedAssignment.tglSelesai
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-slate-100 text-slate-600")
+                  }
+                >
+                  {!selectedAssignment.tglSelesai
+                    ? "Pengguna Saat Ini"
+                    : "Riwayat Sebelumnya"}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+                  Durasi:{" "}
+                  {hitungDurasi(
+                    selectedAssignment.tglMulai,
+                    selectedAssignment.tglSelesai,
+                  )}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                <div>
+                  <p className="flex items-center gap-1 text-[11px] text-slate-400">
+                    <Calendar className="h-3 w-3" /> Tanggal Mulai
+                  </p>
+                  <p className="mt-0.5 font-semibold text-slate-700">
+                    {fmtTanggal(selectedAssignment.tglMulai)}
+                  </p>
+                </div>
+                <div>
+                  <p className="flex items-center gap-1 text-[11px] text-slate-400">
+                    <Calendar className="h-3 w-3" /> Tanggal Selesai
+                  </p>
+                  <p className="mt-0.5 font-semibold text-slate-700">
+                    {selectedAssignment.tglSelesai
+                      ? fmtTanggal(selectedAssignment.tglSelesai)
+                      : "Sekarang"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3.5">
+              {selectedAssignment.userId && (
+                <Link
+                  href={`/users/${selectedAssignment.userId}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Ke Halaman User
+                </Link>
               )}
-            </li>
-          ))}
-        </ul>
+              <button
+                type="button"
+                onClick={() => setSelectedAssignment(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -609,5 +786,220 @@ export function RiwayatPenempatanCard({
         </ul>
       )}
     </div>
+  );
+}
+
+// ============================================================================
+// 3. KARTU RIWAYAT TROUBLESHOOTING + POP-UP DETAIL (2 TOMBOL)
+// ============================================================================
+export function RiwayatTroubleshootingCard({
+  tickets,
+}: {
+  tickets: TicketItem[];
+}) {
+  const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
+
+  useEffect(() => {
+    if (!selectedTicket) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setSelectedTicket(null);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedTicket]);
+
+  const detailDeskripsi =
+    selectedTicket?.deskripsi || selectedTicket?.keluhan || null;
+  const detailSolusi =
+    selectedTicket?.solusi || selectedTicket?.tindakan || null;
+
+  return (
+    <>
+      <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-4 flex items-center gap-2">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+            <Wrench className="h-4 w-4" />
+          </span>
+          <h2 className="font-semibold text-slate-800">
+            Riwayat Troubleshooting{" "}
+            <span className="text-sm font-normal text-slate-400">
+              ({tickets.length})
+            </span>
+          </h2>
+        </div>
+
+        <PaginasiRiwayat emptyText="Belum ada tiket troubleshoot.">
+          {tickets.map((t) => (
+            <li
+              key={t.id}
+              className="relative border-l-2 border-slate-100 pl-4"
+            >
+              <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-rose-500" />
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(t)}
+                className="text-left text-sm font-medium text-slate-700 transition-colors hover:text-indigo-600 hover:underline cursor-pointer"
+              >
+                {t.judul}
+              </button>
+              <p className="text-xs text-slate-400">
+                {fmtTanggal(t.tglLapor)}
+                {t.noTiket ? ` · ${t.noTiket}` : ""}
+              </p>
+              <div className="mt-1 flex gap-1.5">
+                <span
+                  className={
+                    "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                    statusColor(t.status)
+                  }
+                >
+                  {t.status}
+                </span>
+                <span
+                  className={
+                    "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                    urgencyColor(t.prioritas)
+                  }
+                >
+                  {t.prioritas}
+                </span>
+              </div>
+            </li>
+          ))}
+        </PaginasiRiwayat>
+      </div>
+
+      {/* Pop-up Detail Riwayat Trouble (Read-Only, 2 Tombol) */}
+      {selectedTicket && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedTicket(null)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                  <Wrench className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-slate-800">
+                    Detail Riwayat Troubleshooting
+                  </h3>
+                  {selectedTicket.noTiket && (
+                    <p className="inline-flex items-center gap-1 font-mono text-xs text-slate-400">
+                      <Tag className="h-3 w-3" /> {selectedTicket.noTiket}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(null)}
+                aria-label="Tutup pop-up"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5 text-sm">
+              <div>
+                <p className="text-xs text-slate-400">Judul Masalah</p>
+                <p className="mt-0.5 text-base font-bold text-slate-800">
+                  {selectedTicket.judul}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={
+                    "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                    statusColor(selectedTicket.status)
+                  }
+                >
+                  {selectedTicket.status}
+                </span>
+                <span
+                  className={
+                    "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +
+                    urgencyColor(selectedTicket.prioritas)
+                  }
+                >
+                  {selectedTicket.prioritas}
+                </span>
+                {selectedTicket.kategori && (
+                  <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                    {selectedTicket.kategori}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                <div>
+                  <p className="flex items-center gap-1 text-[11px] text-slate-400">
+                    <Calendar className="h-3 w-3" /> Tanggal Lapor
+                  </p>
+                  <p className="mt-0.5 font-semibold text-slate-700">
+                    {fmtTanggal(selectedTicket.tglLapor)}
+                  </p>
+                </div>
+                <div>
+                  <p className="flex items-center gap-1 text-[11px] text-slate-400">
+                    <Calendar className="h-3 w-3" /> Tanggal Selesai
+                  </p>
+                  <p className="mt-0.5 font-semibold text-slate-700">
+                    {selectedTicket.tglSelesai
+                      ? fmtTanggal(selectedTicket.tglSelesai)
+                      : "-"}
+                  </p>
+                </div>
+              </div>
+
+              {detailDeskripsi && (
+                <div>
+                  <p className="text-xs font-medium text-slate-400">
+                    Deskripsi / Keluhan
+                  </p>
+                  <p className="mt-1 whitespace-pre-line rounded-xl border border-slate-100 bg-slate-50/50 p-3 text-xs leading-relaxed text-slate-700">
+                    {detailDeskripsi}
+                  </p>
+                </div>
+              )}
+
+              {detailSolusi && (
+                <div>
+                  <p className="text-xs font-medium text-slate-400">
+                    Solusi / Penanganan
+                  </p>
+                  <p className="mt-1 whitespace-pre-line rounded-xl border border-emerald-100 bg-emerald-50/40 p-3 text-xs leading-relaxed text-slate-700">
+                    {detailSolusi}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3.5">
+              <Link
+                href={`/troubleshooting/${selectedTicket.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Ke Halaman Troubleshooting
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
