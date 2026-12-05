@@ -1,8 +1,14 @@
+// src/app/(dashboard)/import-data/actions.ts
 "use server";
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
+import {
+  KATEGORI_MASALAH,
+  URGENCY_OPTIONS,
+  STATUS_OPTIONS,
+} from "@/config/ticket-fields";
 
 // PENTING: file ini TIDAK boleh mengimpor "xlsx" atau "exceljs" — kedua
 // library itu hanya dipakai di sisi BROWSER (di dalam import-data-view.tsx,
@@ -40,10 +46,6 @@ type ImportDeviceRow = {
   Pengguna?: string;
   "Tgl Mulai Pengguna"?: string;
   Keterangan?: string;
-  // Kolom "Spesifikasi 1 (Nama)"..."Spesifikasi 4 (Nilai)" bersifat dinamis
-  // (jumlahnya ditentukan JUMLAH_SLOT_SPESIFIKASI), jadi diakses lewat
-  // Record<string, unknown> di ambilSpesifikasi() alih-alih didaftarkan
-  // satu per satu di sini.
 };
 
 type ImportRiwayatPenggunaRow = {
@@ -61,6 +63,27 @@ type ImportRiwayatPenempatanRow = {
   Cabang?: string;
   "Tanggal Mulai"?: string;
   "Tanggal Selesai"?: string;
+};
+
+type ImportTroubleshootRow = {
+  "No. Tiket"?: string;
+  Judul?: string;
+  Kategori?: string;
+  Urgency?: string;
+  Status?: string;
+  "Tanggal Lapor"?: string;
+  "Tanggal Selesai"?: string;
+  Pelapor?: string;
+  "User Terkendala"?: string;
+  Perangkat?: string;
+  Divisi?: string;
+  Perusahaan?: string;
+  Cabang?: string;
+  Kendala?: string;
+  Teknisi?: string;
+  Diagnosa?: string;
+  Solusi?: string;
+  "Catatan Teknisi"?: string;
 };
 
 export type HasilImport = {
@@ -90,14 +113,23 @@ function toTanggal(value: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+// Format tanggal ke YYYYMMDD zona waktu WIB untuk auto-generate No. Tiket
+function formatTanggalKodeWib(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(date)
+    .replace(/-/g, "");
+}
+
 // Mengambil pasangan Spesifikasi (Nama)/(Nilai) dari satu baris Excel,
-// mengabaikan slot yang salah satu atau kedua sisinya kosong. Dipakai
-// setelah device berhasil dibuat, untuk mengisi tabel DeviceAttribute —
-// persis seperti field spesifikasi dinamis di form Tambah Device manual
-// (mis. RAM/CPU/Storage untuk Laptop, Resolusi/Lokasi Pasang untuk CCTV).
+// mengabaikan slot yang salah satu atau kedua sisinya kosong.
 function ambilSpesifikasi(
   row: ImportDeviceRow,
-  deviceId: number
+  deviceId: number,
 ): { deviceId: number; key: string; value: string }[] {
   const rowAny = row as unknown as Record<string, unknown>;
   const hasil: { deviceId: number; key: string; value: string }[] = [];
@@ -110,15 +142,12 @@ function ambilSpesifikasi(
 }
 
 // Mencari ID perangkat berdasarkan No. Seri terlebih dahulu (lebih akurat
-// karena wajib unik), baru fallback ke Nama Perangkat. Dipakai oleh sheet
-// "Riwayat Pengguna" dan "Riwayat Penempatan" untuk mencocokkan baris
-// riwayat ke perangkat yang benar — baik perangkat baru di batch import
-// ini, maupun perangkat yang sudah ada di database sebelumnya.
+// karena wajib unik), baru fallback ke Nama Perangkat.
 function cariDeviceId(
   serial: string,
   namaPerangkat: string,
   deviceBySerial: Map<string, number>,
-  deviceByNama: Map<string, number>
+  deviceByNama: Map<string, number>,
 ): number | null {
   if (serial) {
     const id = deviceBySerial.get(serial.toLowerCase());
@@ -139,13 +168,13 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
     prisma.user.findMany({ select: { nama: true, email: true } }),
   ]);
 
-  // Nama & email yang SUDAH ADA di database
   const namaTerdaftar = new Set(existingUsers.map((u) => kunciNama(u.nama)));
   const emailTerdaftar = new Set(
-    existingUsers.map((u) => u.email?.toLowerCase()).filter((v): v is string => Boolean(v))
+    existingUsers
+      .map((u) => u.email?.toLowerCase())
+      .filter((v): v is string => Boolean(v)),
   );
 
-  // Nama & email yang MUNCUL DI FILE INI SENDIRI (cek duplikat di dalam satu file)
   const namaDalamFile = new Set<string>();
   const emailDalamFile = new Set<string>();
 
@@ -153,7 +182,7 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
   const errors: { baris: number; pesan: string }[] = [];
 
   for (let i = 0; i < rows.length; i++) {
-    const baris = i + 2; // baris ke-2 di Excel (baris ke-1 adalah header)
+    const baris = i + 2;
     const row = rows[i];
     const nama = bersih(row["Nama Lengkap"]);
 
@@ -166,9 +195,11 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
     const email = bersih(row["Email"]) || null;
     const kunciEmail = email?.toLowerCase() ?? null;
 
-    // ===== Validasi duplikat nama =====
     if (namaTerdaftar.has(kunci)) {
-      errors.push({ baris, pesan: `Nama "${nama}" sudah terdaftar di database` });
+      errors.push({
+        baris,
+        pesan: `Nama "${nama}" sudah terdaftar di database`,
+      });
       continue;
     }
     if (namaDalamFile.has(kunci)) {
@@ -179,9 +210,11 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
       continue;
     }
 
-    // ===== Validasi duplikat email (bila diisi) =====
     if (kunciEmail && emailTerdaftar.has(kunciEmail)) {
-      errors.push({ baris, pesan: `Email "${email}" sudah dipakai user lain di database` });
+      errors.push({
+        baris,
+        pesan: `Email "${email}" sudah dipakai user lain di database`,
+      });
       continue;
     }
     if (kunciEmail && emailDalamFile.has(kunciEmail)) {
@@ -195,9 +228,14 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
     const namaPerusahaan = bersih(row["Perusahaan"]);
     let companyId: number | null = null;
     if (namaPerusahaan) {
-      const found = companies.find((c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase());
+      const found = companies.find(
+        (c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase(),
+      );
       if (!found) {
-        errors.push({ baris, pesan: `Perusahaan "${namaPerusahaan}" tidak ditemukan` });
+        errors.push({
+          baris,
+          pesan: `Perusahaan "${namaPerusahaan}" tidak ditemukan`,
+        });
         continue;
       }
       companyId = found.id;
@@ -209,10 +247,13 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
       const found = branches.find(
         (b) =>
           b.nama.toLowerCase() === namaCabang.toLowerCase() &&
-          (companyId ? b.companyId === companyId : true)
+          (companyId ? b.companyId === companyId : true),
       );
       if (!found) {
-        errors.push({ baris, pesan: `Cabang "${namaCabang}" tidak ditemukan` });
+        errors.push({
+          baris,
+          pesan: `Cabang "${namaCabang}" tidak ditemukan`,
+        });
         continue;
       }
       branchId = found.id;
@@ -249,37 +290,47 @@ export async function importUsers(rows: ImportUserRow[]): Promise<HasilImport> {
 }
 
 // Import banyak Device sekaligus, LENGKAP dengan spesifikasi dinamis,
-// riwayat pengguna & riwayat penempatan (masing-masing bisa berisi banyak
-// baris per perangkat, dengan tanggal mulai & selesai sendiri).
+// riwayat pengguna & riwayat penempatan.
 export async function importDevices(payload: {
   devices: ImportDeviceRow[];
   riwayatPengguna?: ImportRiwayatPenggunaRow[];
   riwayatPenempatan?: ImportRiwayatPenempatanRow[];
 }): Promise<HasilImport> {
-  const { devices: rows, riwayatPengguna = [], riwayatPenempatan = [] } = payload;
+  const {
+    devices: rows,
+    riwayatPengguna = [],
+    riwayatPenempatan = [],
+  } = payload;
 
-  const [companies, branches, deviceTypes, users, existingDevices] = await Promise.all([
-    prisma.company.findMany({ select: { id: true, nama: true } }),
-    prisma.branch.findMany({ select: { id: true, nama: true, companyId: true } }),
-    prisma.deviceType.findMany({ select: { id: true, nama: true } }),
-    prisma.user.findMany({ select: { id: true, nama: true } }),
-    prisma.device.findMany({ select: { id: true, nama: true, serialNumber: true } }),
-  ]);
+  const [companies, branches, deviceTypes, users, existingDevices] =
+    await Promise.all([
+      prisma.company.findMany({ select: { id: true, nama: true } }),
+      prisma.branch.findMany({
+        select: { id: true, nama: true, companyId: true },
+      }),
+      prisma.deviceType.findMany({ select: { id: true, nama: true } }),
+      prisma.user.findMany({ select: { id: true, nama: true } }),
+      prisma.device.findMany({
+        select: { id: true, nama: true, serialNumber: true },
+      }),
+    ]);
 
   const namaTerdaftar = new Set(existingDevices.map((d) => kunciNama(d.nama)));
   const serialTerdaftar = new Set(
-    existingDevices.map((d) => d.serialNumber?.toLowerCase()).filter((v): v is string => Boolean(v))
+    existingDevices
+      .map((d) => d.serialNumber?.toLowerCase())
+      .filter((v): v is string => Boolean(v)),
   );
 
-  // Peta nama/serial -> id perangkat. Diisi dari perangkat yang SUDAH ADA
-  // di database, lalu ditambah lagi setiap kali perangkat baru berhasil
-  // dibuat di Tahap 1 — sehingga sheet "Riwayat Pengguna"/"Riwayat
-  // Penempatan" bisa mengacu baik ke perangkat baru maupun perangkat lama.
-  const deviceByNama = new Map<string, number>(existingDevices.map((d) => [kunciNama(d.nama), d.id]));
+  const deviceByNama = new Map<string, number>(
+    existingDevices.map((d) => [kunciNama(d.nama), d.id]),
+  );
   const deviceBySerial = new Map<string, number>(
     existingDevices
-      .filter((d): d is typeof d & { serialNumber: string } => Boolean(d.serialNumber))
-      .map((d) => [d.serialNumber.toLowerCase(), d.id])
+      .filter((d): d is typeof d & { serialNumber: string } =>
+        Boolean(d.serialNumber),
+      )
+      .map((d) => [d.serialNumber.toLowerCase(), d.id]),
   );
 
   const namaDalamFile = new Set<string>();
@@ -304,7 +355,10 @@ export async function importDevices(payload: {
     const kunciSerial = serial?.toLowerCase() ?? null;
 
     if (namaTerdaftar.has(kunci)) {
-      errors.push({ baris, pesan: `[Data] Nama perangkat "${nama}" sudah terdaftar di database` });
+      errors.push({
+        baris,
+        pesan: `[Data] Nama perangkat "${nama}" sudah terdaftar di database`,
+      });
       continue;
     }
     if (namaDalamFile.has(kunci)) {
@@ -315,7 +369,10 @@ export async function importDevices(payload: {
       continue;
     }
     if (kunciSerial && serialTerdaftar.has(kunciSerial)) {
-      errors.push({ baris, pesan: `[Data] No. Seri "${serial}" sudah dipakai perangkat lain di database` });
+      errors.push({
+        baris,
+        pesan: `[Data] No. Seri "${serial}" sudah dipakai perangkat lain di database`,
+      });
       continue;
     }
     if (kunciSerial && serialDalamFile.has(kunciSerial)) {
@@ -329,9 +386,14 @@ export async function importDevices(payload: {
     const namaJenis = bersih(row["Jenis"]);
     let typeId: number | null = null;
     if (namaJenis) {
-      const found = deviceTypes.find((t) => t.nama.toLowerCase() === namaJenis.toLowerCase());
+      const found = deviceTypes.find(
+        (t) => t.nama.toLowerCase() === namaJenis.toLowerCase(),
+      );
       if (!found) {
-        errors.push({ baris, pesan: `[Data] Jenis "${namaJenis}" tidak ditemukan` });
+        errors.push({
+          baris,
+          pesan: `[Data] Jenis "${namaJenis}" tidak ditemukan`,
+        });
         continue;
       }
       typeId = found.id;
@@ -340,9 +402,14 @@ export async function importDevices(payload: {
     const namaPerusahaan = bersih(row["Perusahaan"]);
     let companyId: number | null = null;
     if (namaPerusahaan) {
-      const found = companies.find((c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase());
+      const found = companies.find(
+        (c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase(),
+      );
       if (!found) {
-        errors.push({ baris, pesan: `[Data] Perusahaan "${namaPerusahaan}" tidak ditemukan` });
+        errors.push({
+          baris,
+          pesan: `[Data] Perusahaan "${namaPerusahaan}" tidak ditemukan`,
+        });
         continue;
       }
       companyId = found.id;
@@ -354,10 +421,13 @@ export async function importDevices(payload: {
       const found = branches.find(
         (b) =>
           b.nama.toLowerCase() === namaCabang.toLowerCase() &&
-          (companyId ? b.companyId === companyId : true)
+          (companyId ? b.companyId === companyId : true),
       );
       if (!found) {
-        errors.push({ baris, pesan: `[Data] Cabang "${namaCabang}" tidak ditemukan` });
+        errors.push({
+          baris,
+          pesan: `[Data] Cabang "${namaCabang}" tidak ditemukan`,
+        });
         continue;
       }
       branchId = found.id;
@@ -366,33 +436,40 @@ export async function importDevices(payload: {
     const namaPengguna = bersih(row["Pengguna"]);
     let userId: number | null = null;
     if (namaPengguna) {
-      const found = users.find((u) => kunciNama(u.nama) === kunciNama(namaPengguna));
+      const found = users.find(
+        (u) => kunciNama(u.nama) === kunciNama(namaPengguna),
+      );
       if (!found) {
-        errors.push({ baris, pesan: `[Data] Pengguna "${namaPengguna}" tidak ditemukan` });
+        errors.push({
+          baris,
+          pesan: `[Data] Pengguna "${namaPengguna}" tidak ditemukan`,
+        });
         continue;
       }
       userId = found.id;
     }
 
     const statusRaw = bersih(row["Status"]) || "Aktif";
-    const status = STATUS_DEVICE_VALID.includes(statusRaw) ? statusRaw : "Aktif";
+    const status = STATUS_DEVICE_VALID.includes(statusRaw)
+      ? statusRaw
+      : "Aktif";
 
     const tglBeli = toTanggal(row["Tanggal Beli"]);
     const hargaRaw = row["Harga Beli"];
-    const hargaBeli = hargaRaw !== undefined && hargaRaw !== "" ? Number(hargaRaw) : null;
+    const hargaBeli =
+      hargaRaw !== undefined && hargaRaw !== "" ? Number(hargaRaw) : null;
 
-    // Tanggal mulai riwayat "saat ini": pakai kolom eksplisit bila diisi,
-    // kalau kosong jatuh ke Tanggal Beli, kalau itu pun kosong pakai waktu
-    // sekarang (sama seperti perilaku tambah manual).
-    const tglMulaiPengguna = toTanggal(row["Tgl Mulai Pengguna"]) ?? tglBeli ?? new Date();
-    const tglMulaiPenempatan = toTanggal(row["Tgl Mulai Penempatan"]) ?? tglBeli ?? new Date();
+    const tglMulaiPengguna =
+      toTanggal(row["Tgl Mulai Pengguna"]) ?? tglBeli ?? new Date();
+    const tglMulaiPenempatan =
+      toTanggal(row["Tgl Mulai Penempatan"]) ?? tglBeli ?? new Date();
 
-    // PENTING: generateKodeInventaris sekarang butuh companyId juga (format
-    // kode inventaris terbaru menyertakan kode perusahaan). Kalau
-    // companyId kosong pada baris ini, kode inventaris akan kosong (null)
-    // — device tetap tersimpan, hanya kolom kodeInventaris-nya kosong.
     try {
-      const kodeInventaris = await generateKodeInventaris(typeId, companyId, tglBeli);
+      const kodeInventaris = await generateKodeInventaris(
+        typeId,
+        companyId,
+        tglBeli,
+      );
       const device = await prisma.device.create({
         data: {
           nama,
@@ -411,8 +488,6 @@ export async function importDevices(payload: {
         },
       });
 
-      // Spesifikasi dinamis (mis. RAM/CPU/Storage) — sama seperti yang
-      // tersimpan lewat form Tambah Device manual.
       const spesifikasi = ambilSpesifikasi(row, device.id);
       if (spesifikasi.length > 0) {
         await prisma.deviceAttribute.createMany({ data: spesifikasi });
@@ -425,7 +500,12 @@ export async function importDevices(payload: {
       }
       if (companyId || branchId) {
         await prisma.devicePlacement.create({
-          data: { deviceId: device.id, companyId, branchId, tglMulai: tglMulaiPenempatan },
+          data: {
+            deviceId: device.id,
+            companyId,
+            branchId,
+            tglMulai: tglMulaiPenempatan,
+          },
         });
       }
 
@@ -443,7 +523,7 @@ export async function importDevices(payload: {
     }
   }
 
-  // ===== TAHAP 2 — Riwayat Pengguna tambahan (periode-periode sebelumnya) =====
+  // ===== TAHAP 2 — Riwayat Pengguna tambahan =====
   for (let i = 0; i < riwayatPengguna.length; i++) {
     const baris = i + 2;
     const row = riwayatPengguna[i];
@@ -452,18 +532,29 @@ export async function importDevices(payload: {
     const namaPerangkat = bersih(row["Nama Perangkat"]);
     const namaUser = bersih(row["Nama User"]);
 
-    if (!serial && !namaPerangkat && !namaUser) continue; // baris kosong, lewati
+    if (!serial && !namaPerangkat && !namaUser) continue;
 
     if (!serial && !namaPerangkat) {
-      errors.push({ baris, pesan: "[Riwayat Pengguna] No. Seri atau Nama Perangkat wajib diisi" });
+      errors.push({
+        baris,
+        pesan: "[Riwayat Pengguna] No. Seri atau Nama Perangkat wajib diisi",
+      });
       continue;
     }
     if (!namaUser) {
-      errors.push({ baris, pesan: "[Riwayat Pengguna] Nama User wajib diisi" });
+      errors.push({
+        baris,
+        pesan: "[Riwayat Pengguna] Nama User wajib diisi",
+      });
       continue;
     }
 
-    const deviceId = cariDeviceId(serial, namaPerangkat, deviceBySerial, deviceByNama);
+    const deviceId = cariDeviceId(
+      serial,
+      namaPerangkat,
+      deviceBySerial,
+      deviceByNama,
+    );
     if (!deviceId) {
       errors.push({
         baris,
@@ -474,7 +565,10 @@ export async function importDevices(payload: {
 
     const user = users.find((u) => kunciNama(u.nama) === kunciNama(namaUser));
     if (!user) {
-      errors.push({ baris, pesan: `[Riwayat Pengguna] User "${namaUser}" tidak ditemukan` });
+      errors.push({
+        baris,
+        pesan: `[Riwayat Pengguna] User "${namaUser}" tidak ditemukan`,
+      });
       continue;
     }
 
@@ -482,7 +576,8 @@ export async function importDevices(payload: {
     if (!tglMulai) {
       errors.push({
         baris,
-        pesan: "[Riwayat Pengguna] Tanggal Mulai wajib diisi dengan format YYYY-MM-DD",
+        pesan:
+          "[Riwayat Pengguna] Tanggal Mulai wajib diisi dengan format YYYY-MM-DD",
       });
       continue;
     }
@@ -508,18 +603,29 @@ export async function importDevices(payload: {
     const namaPerusahaan = bersih(row["Perusahaan"]);
     const namaCabang = bersih(row["Cabang"]);
 
-    if (!serial && !namaPerangkat && !namaPerusahaan) continue; // baris kosong, lewati
+    if (!serial && !namaPerangkat && !namaPerusahaan) continue;
 
     if (!serial && !namaPerangkat) {
-      errors.push({ baris, pesan: "[Riwayat Penempatan] No. Seri atau Nama Perangkat wajib diisi" });
+      errors.push({
+        baris,
+        pesan: "[Riwayat Penempatan] No. Seri atau Nama Perangkat wajib diisi",
+      });
       continue;
     }
     if (!namaPerusahaan) {
-      errors.push({ baris, pesan: "[Riwayat Penempatan] Perusahaan wajib diisi" });
+      errors.push({
+        baris,
+        pesan: "[Riwayat Penempatan] Perusahaan wajib diisi",
+      });
       continue;
     }
 
-    const deviceId = cariDeviceId(serial, namaPerangkat, deviceBySerial, deviceByNama);
+    const deviceId = cariDeviceId(
+      serial,
+      namaPerangkat,
+      deviceBySerial,
+      deviceByNama,
+    );
     if (!deviceId) {
       errors.push({
         baris,
@@ -528,7 +634,9 @@ export async function importDevices(payload: {
       continue;
     }
 
-    const company = companies.find((c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase());
+    const company = companies.find(
+      (c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase(),
+    );
     if (!company) {
       errors.push({
         baris,
@@ -540,7 +648,9 @@ export async function importDevices(payload: {
     let branchId: number | null = null;
     if (namaCabang) {
       const branch = branches.find(
-        (b) => b.nama.toLowerCase() === namaCabang.toLowerCase() && b.companyId === company.id
+        (b) =>
+          b.nama.toLowerCase() === namaCabang.toLowerCase() &&
+          b.companyId === company.id,
       );
       if (!branch) {
         errors.push({
@@ -556,7 +666,8 @@ export async function importDevices(payload: {
     if (!tglMulai) {
       errors.push({
         baris,
-        pesan: "[Riwayat Penempatan] Tanggal Mulai wajib diisi dengan format YYYY-MM-DD",
+        pesan:
+          "[Riwayat Penempatan] Tanggal Mulai wajib diisi dengan format YYYY-MM-DD",
       });
       continue;
     }
@@ -564,17 +675,361 @@ export async function importDevices(payload: {
 
     try {
       await prisma.devicePlacement.create({
-        data: { deviceId, companyId: company.id, branchId, tglMulai, tglSelesai },
+        data: {
+          deviceId,
+          companyId: company.id,
+          branchId,
+          tglMulai,
+          tglSelesai,
+        },
       });
       berhasil++;
     } catch {
-      errors.push({ baris, pesan: "[Riwayat Penempatan] Gagal menyimpan data" });
+      errors.push({
+        baris,
+        pesan: "[Riwayat Penempatan] Gagal menyimpan data",
+      });
     }
   }
 
   revalidatePath("/devices");
   revalidatePath("/dashboard");
   revalidatePath("/users");
+
+  return { berhasil, gagal: errors.length, errors };
+}
+
+// Import banyak tiket Troubleshoot sekaligus dari hasil parse Excel
+export async function importTroubleshoot(
+  rows: ImportTroubleshootRow[],
+): Promise<HasilImport> {
+  const [users, companies, branches, devices, existingTickets] =
+    await Promise.all([
+      prisma.user.findMany({
+        select: {
+          id: true,
+          nama: true,
+          divisi: true,
+          companyId: true,
+          branchId: true,
+          status: true,
+        },
+      }),
+      prisma.company.findMany({ select: { id: true, nama: true } }),
+      prisma.branch.findMany({
+        select: { id: true, nama: true, companyId: true },
+      }),
+      prisma.device.findMany({
+        select: {
+          id: true,
+          nama: true,
+          serialNumber: true,
+          kodeInventaris: true,
+          userId: true,
+        },
+      }),
+      prisma.ticket.findMany({
+        where: { noTiket: { not: null } },
+        select: { noTiket: true },
+      }),
+    ]);
+
+  // Peta nama user -> profil (prioritaskan user aktif bila ada nama kembar)
+  const userByName = new Map<string, (typeof users)[number]>();
+  for (const u of users) {
+    const key = kunciNama(u.nama);
+    if (!userByName.has(key) || u.status.trim().toLowerCase() === "aktif") {
+      userByName.set(key, u);
+    }
+  }
+
+  // Pelacakan No. Tiket di DB & file agar unik dan nomor urut otomatis aman
+  const noTiketTerdaftar = new Set<string>();
+  const noTiketDalamFile = new Set<string>();
+  const maxUrutPerTanggal = new Map<string, number>();
+
+  for (const t of existingTickets) {
+    if (!t.noTiket) continue;
+    const kode = t.noTiket.trim().toUpperCase();
+    noTiketTerdaftar.add(kode);
+
+    const match = /^TKT-(\d{8})-(\d+)$/.exec(kode);
+    if (match) {
+      const [, tglKey, urutStr] = match;
+      const urut = Number(urutStr);
+      const prev = maxUrutPerTanggal.get(tglKey) ?? 0;
+      if (urut > prev) maxUrutPerTanggal.set(tglKey, urut);
+    }
+  }
+
+  function buatNoTiketOtomatis(tglLapor: Date): string {
+    const tglKey = formatTanggalKodeWib(tglLapor);
+    let urut = (maxUrutPerTanggal.get(tglKey) ?? 0) + 1;
+    let kandidat = `TKT-${tglKey}-${String(urut).padStart(3, "0")}`;
+
+    while (noTiketTerdaftar.has(kandidat) || noTiketDalamFile.has(kandidat)) {
+      urut++;
+      kandidat = `TKT-${tglKey}-${String(urut).padStart(3, "0")}`;
+    }
+
+    maxUrutPerTanggal.set(tglKey, urut);
+    return kandidat;
+  }
+
+  let berhasil = 0;
+  const errors: { baris: number; pesan: string }[] = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const baris = i + 2;
+    const row = rows[i];
+
+    const judul = bersih(row["Judul"]);
+    if (!judul) {
+      errors.push({ baris, pesan: "Judul wajib diisi" });
+      continue;
+    }
+
+    const noTiketInput = bersih(row["No. Tiket"]).toUpperCase();
+    if (noTiketInput) {
+      if (noTiketTerdaftar.has(noTiketInput)) {
+        errors.push({
+          baris,
+          pesan: `No. Tiket "${noTiketInput}" sudah terdaftar di database`,
+        });
+        continue;
+      }
+      if (noTiketDalamFile.has(noTiketInput)) {
+        errors.push({
+          baris,
+          pesan: `No. Tiket "${noTiketInput}" duplikat di dalam file`,
+        });
+        continue;
+      }
+    }
+
+    const kategoriRaw = bersih(row["Kategori"]);
+    const kategori = kategoriRaw
+      ? (KATEGORI_MASALAH.find(
+          (k) => k.toLowerCase() === kategoriRaw.toLowerCase(),
+        ) ?? kategoriRaw)
+      : null;
+
+    const urgencyRaw = bersih(row["Urgency"]);
+    let prioritas = "Mengganggu pekerjaan";
+    if (urgencyRaw) {
+      const found = URGENCY_OPTIONS.find(
+        (u) => u.toLowerCase() === urgencyRaw.toLowerCase(),
+      );
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `Urgency "${urgencyRaw}" tidak dikenali`,
+        });
+        continue;
+      }
+      prioritas = found;
+    }
+
+    const statusRaw = bersih(row["Status"]);
+    let status = "Baru";
+    if (statusRaw) {
+      const found = STATUS_OPTIONS.find(
+        (s) => s.toLowerCase() === statusRaw.toLowerCase(),
+      );
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `Status "${statusRaw}" tidak dikenali`,
+        });
+        continue;
+      }
+      status = found;
+    }
+
+    const tglLaporRaw = bersih(row["Tanggal Lapor"]);
+    let tglLapor = new Date();
+    if (tglLaporRaw) {
+      const parsed = toTanggal(tglLaporRaw);
+      if (!parsed) {
+        errors.push({
+          baris,
+          pesan: `Format Tanggal Lapor "${tglLaporRaw}" tidak valid (gunakan YYYY-MM-DD)`,
+        });
+        continue;
+      }
+      tglLapor = parsed;
+    }
+
+    const tglSelesaiRaw = bersih(row["Tanggal Selesai"]);
+    let tglSelesai: Date | null = null;
+    if (tglSelesaiRaw) {
+      const parsed = toTanggal(tglSelesaiRaw);
+      if (!parsed) {
+        errors.push({
+          baris,
+          pesan: `Format Tanggal Selesai "${tglSelesaiRaw}" tidak valid (gunakan YYYY-MM-DD)`,
+        });
+        continue;
+      }
+      tglSelesai = parsed;
+    }
+
+    const pelaporRaw = bersih(row["Pelapor"]);
+    let userId: number | null = null;
+    if (pelaporRaw) {
+      const found = userByName.get(kunciNama(pelaporRaw));
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `Pelapor "${pelaporRaw}" tidak ditemukan`,
+        });
+        continue;
+      }
+      userId = found.id;
+    }
+
+    const userTerkendalaRaw = bersih(row["User Terkendala"]);
+    let userTerkendala: (typeof users)[number] | null = null;
+    if (userTerkendalaRaw) {
+      const found = userByName.get(kunciNama(userTerkendalaRaw));
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `User Terkendala "${userTerkendalaRaw}" tidak ditemukan`,
+        });
+        continue;
+      }
+      userTerkendala = found;
+    }
+
+    const teknisiRaw = bersih(row["Teknisi"]);
+    let teknisiId: number | null = null;
+    if (teknisiRaw) {
+      const found = userByName.get(kunciNama(teknisiRaw));
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `Teknisi "${teknisiRaw}" tidak ditemukan`,
+        });
+        continue;
+      }
+      teknisiId = found.id;
+    }
+
+    // Cocokkan perangkat berdasarkan No. Seri -> Kode Inventaris -> Nama Perangkat
+    const perangkatRaw = bersih(row["Perangkat"]);
+    let deviceId: number | null = null;
+    if (perangkatRaw) {
+      const keyExact = perangkatRaw.toLowerCase();
+      const keyNama = kunciNama(perangkatRaw);
+
+      const matchedDevice =
+        devices.find(
+          (d) => d.serialNumber && d.serialNumber.toLowerCase() === keyExact,
+        ) ??
+        devices.find(
+          (d) =>
+            d.kodeInventaris && d.kodeInventaris.toLowerCase() === keyExact,
+        ) ??
+        (userTerkendala
+          ? devices.find(
+              (d) =>
+                d.userId === userTerkendala!.id &&
+                kunciNama(d.nama) === keyNama,
+            )
+          : undefined) ??
+        devices.find((d) => kunciNama(d.nama) === keyNama);
+
+      if (!matchedDevice) {
+        errors.push({
+          baris,
+          pesan: `Perangkat "${perangkatRaw}" tidak ditemukan (isi No. Seri, Kode Inventaris, atau Nama Perangkat)`,
+        });
+        continue;
+      }
+      deviceId = matchedDevice.id;
+    }
+
+    const namaPerusahaan = bersih(row["Perusahaan"]);
+    let companyId: number | null = null;
+    if (namaPerusahaan) {
+      const found = companies.find(
+        (c) => c.nama.toLowerCase() === namaPerusahaan.toLowerCase(),
+      );
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `Perusahaan "${namaPerusahaan}" tidak ditemukan`,
+        });
+        continue;
+      }
+      companyId = found.id;
+    } else if (userTerkendala?.companyId) {
+      companyId = userTerkendala.companyId;
+    }
+
+    const namaCabang = bersih(row["Cabang"]);
+    let branchId: number | null = null;
+    if (namaCabang) {
+      const found = branches.find(
+        (b) =>
+          b.nama.toLowerCase() === namaCabang.toLowerCase() &&
+          (companyId ? b.companyId === companyId : true),
+      );
+      if (!found) {
+        errors.push({
+          baris,
+          pesan: `Cabang "${namaCabang}" tidak ditemukan`,
+        });
+        continue;
+      }
+      branchId = found.id;
+      if (!companyId && found.companyId) {
+        companyId = found.companyId;
+      }
+    } else if (
+      userTerkendala?.branchId &&
+      (!namaPerusahaan || companyId === userTerkendala.companyId)
+    ) {
+      branchId = userTerkendala.branchId;
+    }
+
+    const divisi = bersih(row["Divisi"]) || userTerkendala?.divisi || null;
+    const noTiketFinal = noTiketInput || buatNoTiketOtomatis(tglLapor);
+
+    try {
+      await prisma.ticket.create({
+        data: {
+          noTiket: noTiketFinal,
+          judul,
+          kategori,
+          prioritas,
+          status,
+          tglLapor,
+          tglSelesai,
+          userId,
+          userTerkendalaId: userTerkendala?.id ?? null,
+          deviceId,
+          divisi,
+          companyId,
+          branchId,
+          kendala: bersih(row["Kendala"]) || null,
+          teknisiId,
+          diagnosa: bersih(row["Diagnosa"]) || null,
+          solusi: bersih(row["Solusi"]) || null,
+          catatanTeknisi: bersih(row["Catatan Teknisi"]) || null,
+        },
+      });
+      berhasil++;
+      noTiketTerdaftar.add(noTiketFinal);
+      noTiketDalamFile.add(noTiketFinal);
+    } catch {
+      errors.push({ baris, pesan: "Gagal menyimpan data tiket" });
+    }
+  }
+
+  revalidatePath("/troubleshooting");
+  revalidatePath("/dashboard");
 
   return { berhasil, gagal: errors.length, errors };
 }

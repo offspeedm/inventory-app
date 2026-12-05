@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ExportTroubleshootingButton } from "./export-troubleshooting-button";
 import {
   Search,
   X,
@@ -672,14 +673,27 @@ export function TabelTiket({
       </div>
 
       {/* Info jumlah data */}
-      <p className="text-xs text-slate-500">
-        Menampilkan{" "}
-        <span className="font-medium text-slate-700">
-          {paginatedTickets.length}
-        </span>{" "}
-        dari <span className="font-medium text-slate-700">{totalItems}</span>{" "}
-        tiket (total {tickets.length}).
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">
+          Menampilkan{" "}
+          <span className="font-medium text-slate-700">
+            {paginatedTickets.length}
+          </span>{" "}
+          dari{" "}
+          <span className="font-medium text-slate-700">
+            {sortedTickets.length}
+          </span>{" "}
+          tiket (total {tickets.length}).
+        </p>
+
+        <ExportTroubleshootingButton
+          filteredTickets={sortedTickets}
+          companies={companies}
+          branches={branches}
+          users={users}
+          hasActiveFilter={activeFilterCount > 0 || search.trim().length > 0}
+        />
+      </div>
 
       {/* ================= TABEL TIKET ================= */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

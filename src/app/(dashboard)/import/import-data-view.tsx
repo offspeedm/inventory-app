@@ -1,3 +1,4 @@
+// src/app/(dashboard)/import-data/import-data-view.tsx
 "use client";
 
 import { useRef, useState } from "react";
@@ -8,12 +9,23 @@ import {
   FileSpreadsheet,
   Upload,
   Users,
+  Wrench,
   XCircle,
 } from "lucide-react";
-import { importUsers, importDevices, type HasilImport } from "./actions";
+import {
+  importUsers,
+  importDevices,
+  importTroubleshoot,
+  type HasilImport,
+} from "./actions";
 import { deviceFields } from "@/config/device-fields";
+import {
+  KATEGORI_MASALAH,
+  URGENCY_OPTIONS,
+  STATUS_OPTIONS,
+} from "@/config/ticket-fields";
 
-type Tab = "user" | "device";
+type Tab = "user" | "device" | "troubleshoot";
 
 type UserTemplateReferensi = {
   daftarPerusahaan: string[];
@@ -28,9 +40,15 @@ type DeviceTemplateReferensi = {
   daftarPengguna: string[];
 };
 
+type TroubleshootTemplateReferensi = {
+  daftarPerusahaan: string[];
+  cabangPerPerusahaan: Record<string, string[]>;
+  daftarDivisi: string[];
+  daftarPengguna: string[];
+  daftarTeknisi: string[];
+};
+
 const BIRU_HEADER = "FF2563EB";
-const ABU_CONTOH_FILL = "FFF8FAFC";
-const ABU_CONTOH_FONT = "FF94A3B8";
 const BORDER_ABU = "FFD1D5DB";
 
 const JUMLAH_SLOT_SPESIFIKASI = 4;
@@ -58,17 +76,6 @@ const USER_KOLOM: KolomTemplate[] = [
   { header: "Divisi", width: 22 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
-];
-const USER_CONTOH = [
-  [
-    "Budi Santoso",
-    "budi@perusahaan.com",
-    "081234567890",
-    "IT-CI-BD",
-    "PT. Speedmark Logistik Indonesia",
-    "Jakarta",
-  ],
-  ["Siti Aminah", "", "081298765432", "Finance - Accounting", "", ""],
 ];
 
 // ===== Sheet "Data" — Device =====
@@ -103,57 +110,6 @@ const DEVICE_KOLOM: KolomTemplate[] = [
   ...buatKolomSpesifikasi(),
 ];
 
-const DEVICE_CONTOH = [
-  [
-    "Laptop Sample",
-    "Laptop",
-    "Lenovo",
-    "ThinkPad E14",
-    "SN12345",
-    "Aktif",
-    "2024-01-15",
-    "12000000",
-    "PT. Speedmark Logistik Indonesia",
-    "Jakarta",
-    "2024-01-15",
-    "Chairul Imam",
-    "2026-03-01",
-    "",
-    "RAM",
-    "8GB",
-    "CPU",
-    "Core i5",
-    "Storage",
-    "512GB SSD",
-    "",
-    "",
-  ],
-  [
-    "CCTV Lobi",
-    "CCTV",
-    "Hikvision",
-    "DS-2CE16",
-    "",
-    "Aktif",
-    "2025-06-01",
-    "1800000",
-    "PT. CNL Logistik Indonesia",
-    "",
-    "2025-06-01",
-    "",
-    "",
-    "Terpasang di lobi utama",
-    "Resolusi",
-    "4MP",
-    "Lokasi Pasang",
-    "Lobi",
-    "",
-    "",
-    "",
-    "",
-  ],
-];
-
 // ===== Sheet "Riwayat Pengguna" =====
 const RIWAYAT_PENGGUNA_KOLOM: KolomTemplate[] = [
   { header: "No. Seri", width: 14 },
@@ -161,10 +117,6 @@ const RIWAYAT_PENGGUNA_KOLOM: KolomTemplate[] = [
   { header: "Nama User", width: 22 },
   { header: "Tanggal Mulai", width: 16 },
   { header: "Tanggal Selesai", width: 16 },
-];
-const RIWAYAT_PENGGUNA_CONTOH = [
-  ["SN12345", "Laptop Kasir 01", "Andi Wijaya", "2024-01-15", "2026-03-01"],
-  ["", "Laptop Kasir 01", "Rina Marlina", "2023-06-01", "2024-01-15"],
 ];
 
 // ===== Sheet "Riwayat Penempatan" =====
@@ -176,22 +128,33 @@ const RIWAYAT_PENEMPATAN_KOLOM: KolomTemplate[] = [
   { header: "Tanggal Mulai", width: 16 },
   { header: "Tanggal Selesai", width: 16 },
 ];
-const RIWAYAT_PENEMPATAN_CONTOH = [
-  [
-    "SN12345",
-    "Laptop Kasir 01",
-    "PT. Speedmark Logistik Indonesia",
-    "Bandung",
-    "2024-01-15",
-    "2024-01-15",
-  ],
+
+// ===== Sheet "Data" — Troubleshoot =====
+const TROUBLESHOOT_KOLOM: KolomTemplate[] = [
+  { header: "No. Tiket", width: 18 },
+  { header: "Judul", width: 28 },
+  { header: "Kategori", width: 18 },
+  { header: "Urgency", width: 24 },
+  { header: "Status", width: 16 },
+  { header: "Tanggal Lapor", width: 15 },
+  { header: "Tanggal Selesai", width: 15 },
+  { header: "Pelapor", width: 20 },
+  { header: "User Terkendala", width: 20 },
+  { header: "Perangkat", width: 22 },
+  { header: "Divisi", width: 20 },
+  { header: "Perusahaan", width: 36 },
+  { header: "Cabang", width: 16 },
+  { header: "Kendala", width: 30 },
+  { header: "Teknisi", width: 20 },
+  { header: "Diagnosa", width: 26 },
+  { header: "Solusi", width: 28 },
+  { header: "Catatan Teknisi", width: 26 },
 ];
 
 function tambahSheet(
   workbook: ExcelJS.Workbook,
   namaSheet: string,
   kolom: KolomTemplate[],
-  contoh: string[][],
 ) {
   const sheet = workbook.addWorksheet(namaSheet);
   sheet.columns = kolom.map((k) => ({ header: k.header, width: k.width }));
@@ -213,26 +176,8 @@ function tambahSheet(
     };
   });
   headerRow.height = 22;
-
-  contoh.forEach((nilaiBaris) => {
-    const row = sheet.addRow(nilaiBaris);
-    row.eachCell({ includeEmpty: true }, (cell) => {
-      cell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: ABU_CONTOH_FILL },
-      };
-      cell.font = { color: { argb: ABU_CONTOH_FONT }, italic: true, size: 10 };
-      cell.border = {
-        top: { style: "thin", color: { argb: BORDER_ABU } },
-        bottom: { style: "thin", color: { argb: BORDER_ABU } },
-        left: { style: "thin", color: { argb: BORDER_ABU } },
-        right: { style: "thin", color: { argb: BORDER_ABU } },
-      };
-    });
-  });
-
   sheet.views = [{ state: "frozen", ySplit: 1 }];
+
   return sheet;
 }
 
@@ -247,16 +192,6 @@ function kolomHuruf(index: number): string {
   return hasil;
 }
 
-/**
- * Membangun relasi Jenis -> Daftar Spesifikasi di Excel menggunakan 2 sheet tersembunyi:
- * 1. "Daftar Spesifikasi": tiap kolom berisi daftar spesifikasi milik 1 Jenis dan
- *    didaftarkan sebagai Named Range aman (`SPEK_1`, `SPEK_2`, ...).
- * 2. "MapJenis" (Named Range `Map_Jenis_Spek`): tabel 2 kolom [Nama Jenis, Kode Range]
- *    yang dibaca oleh `INDIRECT(VLOOKUP($B2,Map_Jenis_Spek,2,FALSE))`.
- *
- * Cara ini mencegah error Named Range rusak di Excel bila nama Jenis mengandung
- * karakter seperti `/`, `-`, `(`, `)`, `&`, atau menyerupai koordinat sel.
- */
 function tambahSheetDaftarSpesifikasi(
   workbook: ExcelJS.Workbook,
   spekMap: Record<string, string[]>,
@@ -305,16 +240,6 @@ function tambahSheetDaftarSpesifikasi(
   return { daftarJenis, adaMapJenis: true };
 }
 
-/**
- * Membangun relasi Perusahaan -> Cabang di Excel menggunakan 2 sheet tersembunyi:
- * 1. "CabangPT": tiap kolom berisi daftar cabang milik 1 PT dan didaftarkan sebagai
- *    Named Range aman (`CABANG_PT_1`, `CABANG_PT_2`, ...).
- * 2. "MapPT" (Named Range `Map_PT_Cabang`): tabel 2 kolom [Nama PT, Kode Range]
- *    yang dibaca oleh `INDIRECT(VLOOKUP($E2,Map_PT_Cabang,2,FALSE))`.
- *
- * Cara ini menghindari `IF` dan `SUBSTITUTE` berantai di dalam Data Validation
- * sehingga berfungsi untuk semua format nama PT (titik, spasi, simbol, dll).
- */
 function tambahSheetRelasiCabang(
   workbook: ExcelJS.Workbook,
   cabangPerPerusahaan: Record<string, string[]>,
@@ -333,7 +258,6 @@ function tambahSheetRelasiCabang(
     const rangeKey = `CABANG_PT_${kolom}`;
     const daftarCabang = cabangPerPerusahaan[namaPt] ?? [];
 
-    // Kolom pada sheet CabangPT
     sheetCabang.getCell(1, kolom).value = namaPt;
     daftarCabang.forEach((cabang, i) => {
       sheetCabang.getCell(2 + i, kolom).value = cabang;
@@ -346,7 +270,6 @@ function tambahSheetRelasiCabang(
       rangeKey,
     );
 
-    // Baris pemetaan pada sheet MapPT
     sheetMap.getCell(2 + idx, 1).value = namaPt;
     sheetMap.getCell(2 + idx, 2).value = rangeKey;
   });
@@ -359,10 +282,6 @@ function tambahSheetRelasiCabang(
   return true;
 }
 
-/**
- * Menyimpan daftar master (Jenis, Perusahaan, Divisi, Pengguna) ke sheet
- * tersembunyi "Referensi" dan mendaftarkan masing-masing sebagai Named Range.
- */
 function tambahSheetReferensiMaster(
   workbook: ExcelJS.Workbook,
   data: {
@@ -370,12 +289,16 @@ function tambahSheetReferensiMaster(
     perusahaan?: string[];
     divisi?: string[];
     pengguna?: string[];
+    teknisi?: string[];
+    kategori?: readonly string[];
   },
 ): {
   rangeJenis: string | null;
   rangePerusahaan: string | null;
   formulaDivisi: string | null;
   rangePengguna: string | null;
+  rangeTeknisi: string | null;
+  formulaKategori: string | null;
 } {
   const sheet = workbook.addWorksheet("Referensi", { state: "hidden" });
   let nextCol = 1;
@@ -383,7 +306,7 @@ function tambahSheetReferensiMaster(
   const daftarkanRange = (
     header: string,
     definedName: string,
-    items?: string[],
+    items?: readonly string[],
   ): string | null => {
     if (!items || items.length === 0) return null;
 
@@ -401,7 +324,6 @@ function tambahSheetReferensiMaster(
     return definedName;
   };
 
-  // Untuk Divisi: gunakan inline string list jika <= 240 karakter (pasti muncul di semua versi Excel)
   let formulaDivisi: string | null = null;
   if (data.divisi && data.divisi.length > 0) {
     const inline = data.divisi.join(",");
@@ -409,6 +331,20 @@ function tambahSheetReferensiMaster(
       formulaDivisi = `"${inline}"`;
     } else {
       formulaDivisi = daftarkanRange("Divisi", "Ref_Divisi", data.divisi);
+    }
+  }
+
+  let formulaKategori: string | null = null;
+  if (data.kategori && data.kategori.length > 0) {
+    const inline = data.kategori.join(",");
+    if (inline.length <= 240) {
+      formulaKategori = `"${inline}"`;
+    } else {
+      formulaKategori = daftarkanRange(
+        "Kategori",
+        "Ref_Kategori",
+        data.kategori,
+      );
     }
   }
 
@@ -421,6 +357,8 @@ function tambahSheetReferensiMaster(
     ),
     formulaDivisi,
     rangePengguna: daftarkanRange("Pengguna", "Ref_Pengguna", data.pengguna),
+    rangeTeknisi: daftarkanRange("Teknisi", "Ref_Teknisi", data.teknisi),
+    formulaKategori,
   };
 }
 
@@ -450,10 +388,6 @@ function terapkanValidasiList(
   }
 }
 
-/**
- * Memasang dropdown Cabang yang menyesuaikan otomatis ke kolom Perusahaan
- * pada baris yang sama menggunakan `INDIRECT(VLOOKUP($PT,Map_PT_Cabang,2,FALSE))`.
- */
 function terapkanValidasiCabangDependen(
   sheet: ExcelJS.Worksheet,
   kolomHeaderList: KolomTemplate[],
@@ -573,7 +507,6 @@ function tambahDropdownDevice(
     "Pengguna ini tidak ada di daftar user aktif. Pastikan penulisannya sesuai.",
   );
 
-  // Dropdown Spesifikasi (Nama) mengikuti Jenis pada baris yang sama
   if (adaMapJenis) {
     for (let baris = 2; baris <= 1 + ROWS_VALIDASI; baris++) {
       for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
@@ -591,7 +524,6 @@ function tambahDropdownDevice(
     }
   }
 
-  // Dropdown pendukung pada sheet Riwayat Pengguna & Riwayat Penempatan
   terapkanValidasiList(
     sheetRiwayatPengguna,
     RIWAYAT_PENGGUNA_KOLOM,
@@ -617,6 +549,99 @@ function tambahDropdownDevice(
   );
 }
 
+function tambahDropdownTroubleshoot(
+  sheetData: ExcelJS.Worksheet,
+  ranges: {
+    formulaKategori: string | null;
+    formulaDivisi: string | null;
+    rangePerusahaan: string | null;
+    rangePengguna: string | null;
+    rangeTeknisi: string | null;
+  },
+  adaRelasiCabang: boolean,
+) {
+  const formulaUrgency = `"${URGENCY_OPTIONS.join(",")}"`;
+  const formulaStatus = `"${STATUS_OPTIONS.join(",")}"`;
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Kategori",
+    ranges.formulaKategori,
+    "Kategori tidak dikenali",
+    "Pilih kategori masalah dari daftar standar.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Urgency",
+    formulaUrgency,
+    "Urgency tidak dikenali",
+    "Pilih tingkat urgency dari daftar yang tersedia.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Status",
+    formulaStatus,
+    "Status tidak dikenali",
+    "Pilih status tiket dari daftar yang tersedia.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Pelapor",
+    ranges.rangePengguna,
+    "Pelapor tidak dikenali",
+    "Pelapor ini tidak ada di daftar user aktif.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "User Terkendala",
+    ranges.rangePengguna,
+    "User tidak dikenali",
+    "User ini tidak ada di daftar user aktif.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Divisi",
+    ranges.formulaDivisi,
+    "Divisi tidak dikenali",
+    "Divisi ini tidak ada di daftar standar.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Perusahaan",
+    ranges.rangePerusahaan,
+    "Perusahaan tidak dikenali",
+    "Perusahaan ini tidak ada di daftar database.",
+  );
+
+  terapkanValidasiCabangDependen(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    adaRelasiCabang,
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Teknisi",
+    ranges.rangeTeknisi,
+    "Teknisi tidak dikenali",
+    "Teknisi harus berasal dari user aktif divisi IT-CI-BD.",
+  );
+}
+
 async function unduhWorkbook(workbook: ExcelJS.Workbook, fileName: string) {
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
@@ -634,7 +659,7 @@ async function unduhWorkbook(workbook: ExcelJS.Workbook, fileName: string) {
 
 async function unduhTemplateUser(ref: UserTemplateReferensi) {
   const workbook = new ExcelJS.Workbook();
-  const sheetData = tambahSheet(workbook, "Data", USER_KOLOM, USER_CONTOH);
+  const sheetData = tambahSheet(workbook, "Data", USER_KOLOM);
 
   const adaRelasiCabang = tambahSheetRelasiCabang(
     workbook,
@@ -653,18 +678,16 @@ async function unduhTemplateUser(ref: UserTemplateReferensi) {
 
 async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
   const workbook = new ExcelJS.Workbook();
-  const sheetData = tambahSheet(workbook, "Data", DEVICE_KOLOM, DEVICE_CONTOH);
+  const sheetData = tambahSheet(workbook, "Data", DEVICE_KOLOM);
   const sheetRiwayatPengguna = tambahSheet(
     workbook,
     "Riwayat Pengguna",
     RIWAYAT_PENGGUNA_KOLOM,
-    RIWAYAT_PENGGUNA_CONTOH,
   );
   const sheetRiwayatPenempatan = tambahSheet(
     workbook,
     "Riwayat Penempatan",
     RIWAYAT_PENEMPATAN_KOLOM,
-    RIWAYAT_PENEMPATAN_CONTOH,
   );
 
   const { daftarJenis, adaMapJenis } = tambahSheetDaftarSpesifikasi(
@@ -691,6 +714,28 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
   );
 
   await unduhWorkbook(workbook, "template-import-devices.xlsx");
+}
+
+async function unduhTemplateTroubleshoot(ref: TroubleshootTemplateReferensi) {
+  const workbook = new ExcelJS.Workbook();
+  const sheetData = tambahSheet(workbook, "Data", TROUBLESHOOT_KOLOM);
+
+  const adaRelasiCabang = tambahSheetRelasiCabang(
+    workbook,
+    ref.cabangPerPerusahaan,
+  );
+  const ranges = tambahSheetReferensiMaster(workbook, {
+    perusahaan: ref.daftarPerusahaan,
+    divisi:
+      ref.daftarDivisi.length > 0 ? ref.daftarDivisi : DEFAULT_DIVISI_LIST,
+    pengguna: ref.daftarPengguna,
+    teknisi: ref.daftarTeknisi,
+    kategori: KATEGORI_MASALAH,
+  });
+
+  tambahDropdownTroubleshoot(sheetData, ranges, adaRelasiCabang);
+
+  await unduhWorkbook(workbook, "template-import-troubleshoot.xlsx");
 }
 
 function nilaiSelKeString(nilai: unknown): string {
@@ -767,6 +812,7 @@ export function ImportDataView({
   cabangPerPerusahaan = {},
   daftarDivisi = DEFAULT_DIVISI_LIST,
   daftarPengguna = [],
+  daftarTeknisi = [],
   userDropdownDibatalkan = false,
   batasMaksimalUser = 1000,
 }: {
@@ -775,6 +821,7 @@ export function ImportDataView({
   cabangPerPerusahaan?: Record<string, string[]>;
   daftarDivisi?: string[];
   daftarPengguna?: string[];
+  daftarTeknisi?: string[];
   userDropdownDibatalkan?: boolean;
   batasMaksimalUser?: number;
 }) {
@@ -784,8 +831,6 @@ export function ImportDataView({
   const [hasil, setHasil] = useState<HasilImport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const isUser = tab === "user";
 
   function gantiTab(next: Tab) {
     setTab(next);
@@ -821,7 +866,7 @@ export function ImportDataView({
     }
 
     try {
-      if (isUser) {
+      if (tab === "user") {
         const sheetData =
           workbook.getWorksheet("Data") ?? workbook.worksheets[0];
         const rows = bacaSheetRows(sheetData);
@@ -836,7 +881,7 @@ export function ImportDataView({
 
         const result = await importUsers(rows as never);
         setHasil(result);
-      } else {
+      } else if (tab === "device") {
         const sheetData =
           workbook.getWorksheet("Data") ?? workbook.worksheets[0];
         const rowsDevice = bacaSheetRows(sheetData);
@@ -860,6 +905,21 @@ export function ImportDataView({
           riwayatPengguna: rowsRiwayatPengguna as never,
           riwayatPenempatan: rowsRiwayatPenempatan as never,
         });
+        setHasil(result);
+      } else {
+        const sheetData =
+          workbook.getWorksheet("Data") ?? workbook.worksheets[0];
+        const rowsTroubleshoot = bacaSheetRows(sheetData);
+
+        if (rowsTroubleshoot.length === 0) {
+          setError(
+            "File tidak berisi data. Pastikan data diisi pada sheet Data.",
+          );
+          setProcessing(false);
+          return;
+        }
+
+        const result = await importTroubleshoot(rowsTroubleshoot as never);
         setHasil(result);
       }
 
@@ -886,18 +946,19 @@ export function ImportDataView({
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Import Data</h1>
           <p className="text-sm text-slate-500">
-            Impor banyak data User atau Devices sekaligus dari file Excel.
+            Impor banyak data User, Devices, atau Troubleshoot sekaligus dari
+            file Excel.
           </p>
         </div>
       </div>
 
       {/* Tab pemilih */}
-      <div className="mb-6 inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+      <div className="mb-6 inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100 p-1">
         <button
           type="button"
           onClick={() => gantiTab("user")}
-          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
-            isUser
+          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition cursor-pointer ${
+            tab === "user"
               ? "bg-white text-indigo-600 shadow-sm"
               : "text-slate-500 hover:text-slate-700"
           }`}
@@ -907,13 +968,24 @@ export function ImportDataView({
         <button
           type="button"
           onClick={() => gantiTab("device")}
-          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
-            !isUser
+          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition cursor-pointer ${
+            tab === "device"
               ? "bg-white text-indigo-600 shadow-sm"
               : "text-slate-500 hover:text-slate-700"
           }`}
         >
           <FileSpreadsheet className="h-4 w-4" /> Import Devices
+        </button>
+        <button
+          type="button"
+          onClick={() => gantiTab("troubleshoot")}
+          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition cursor-pointer ${
+            tab === "troubleshoot"
+              ? "bg-white text-indigo-600 shadow-sm"
+              : "text-slate-500 hover:text-slate-700"
+          }`}
+        >
+          <Wrench className="h-4 w-4" /> Import Troubleshoot
         </button>
       </div>
 
@@ -925,18 +997,21 @@ export function ImportDataView({
           </span>
           Unduh Template
         </h2>
-        {isUser ? (
+
+        {tab === "user" && (
           <p className="mb-3 text-sm text-slate-500">
-            Unduh template Excel, isi data user pada sheet{" "}
-            <span className="font-medium text-slate-700">Data</span>, lalu
-            hapus/timpa baris contoh (berwarna abu-abu) sebelum diunggah. Kolom{" "}
+            Unduh template Excel, lalu langsung isi data user pada sheet{" "}
+            <span className="font-medium text-slate-700">Data</span> sebelum
+            diunggah. Kolom{" "}
             <span className="font-medium text-slate-700">Divisi</span>,{" "}
             <span className="font-medium text-slate-700">Perusahaan</span>, dan{" "}
             <span className="font-medium text-slate-700">Cabang</span> sudah
             berbentuk dropdown (pilihan Cabang otomatis mengikuti Perusahaan
             yang dipilih pada baris yang sama).
           </p>
-        ) : (
+        )}
+
+        {tab === "device" && (
           <div className="mb-3 space-y-2 text-sm text-slate-500">
             <p>
               Template berisi 3 sheet:{" "}
@@ -982,26 +1057,68 @@ export function ImportDataView({
             )}
           </div>
         )}
+
+        {tab === "troubleshoot" && (
+          <div className="mb-3 space-y-2 text-sm text-slate-500">
+            <p>
+              Unduh template Excel, lalu langsung isi riwayat atau laporan tiket
+              pada sheet{" "}
+              <span className="font-medium text-slate-700">Data</span> sebelum
+              diunggah. Jika{" "}
+              <span className="font-medium text-slate-700">No. Tiket</span>{" "}
+              dikosongkan, sistem akan membuatkannya otomatis dengan format{" "}
+              <span className="font-medium text-slate-700">
+                TKT-TANGGAL-URUT
+              </span>
+              .
+            </p>
+            <p>
+              Kolom <span className="font-medium text-slate-700">Kategori</span>
+              , <span className="font-medium text-slate-700">Urgency</span>,{" "}
+              <span className="font-medium text-slate-700">Status</span>,{" "}
+              <span className="font-medium text-slate-700">Divisi</span>,{" "}
+              <span className="font-medium text-slate-700">Perusahaan</span>,{" "}
+              <span className="font-medium text-slate-700">Cabang</span>, dan{" "}
+              <span className="font-medium text-slate-700">Teknisi</span> sudah
+              berbentuk dropdown dari database.
+            </p>
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={() =>
-            isUser
-              ? unduhTemplateUser({
-                  daftarPerusahaan,
-                  cabangPerPerusahaan,
-                  daftarDivisi,
-                })
-              : unduhTemplateDevice({
-                  jenisSpesifikasiMap,
-                  daftarPerusahaan,
-                  cabangPerPerusahaan,
-                  daftarPengguna,
-                })
-          }
-          className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+          onClick={() => {
+            if (tab === "user") {
+              unduhTemplateUser({
+                daftarPerusahaan,
+                cabangPerPerusahaan,
+                daftarDivisi,
+              });
+            } else if (tab === "device") {
+              unduhTemplateDevice({
+                jenisSpesifikasiMap,
+                daftarPerusahaan,
+                cabangPerPerusahaan,
+                daftarPengguna,
+              });
+            } else {
+              unduhTemplateTroubleshoot({
+                daftarPerusahaan,
+                cabangPerPerusahaan,
+                daftarDivisi,
+                daftarPengguna,
+                daftarTeknisi,
+              });
+            }
+          }}
+          className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 cursor-pointer"
         >
           <FileSpreadsheet className="h-4 w-4" /> Unduh Template{" "}
-          {isUser ? "User" : "Devices"}
+          {tab === "user"
+            ? "User"
+            : tab === "device"
+              ? "Devices"
+              : "Troubleshoot"}
         </button>
       </div>
 
@@ -1010,7 +1127,8 @@ export function ImportDataView({
         <p className="mb-2 text-sm font-semibold text-slate-800">
           Format Kolom
         </p>
-        {isUser ? (
+
+        {tab === "user" && (
           <ul className="space-y-1.5 text-sm text-slate-500">
             <li>
               <span className="font-medium text-slate-700">Nama Lengkap</span> —
@@ -1036,7 +1154,9 @@ export function ImportDataView({
               dahulu agar pilihan Cabang menyesuaikan
             </li>
           </ul>
-        ) : (
+        )}
+
+        {tab === "device" && (
           <div className="space-y-4 text-sm text-slate-500">
             <div>
               <p className="mb-1 font-semibold text-slate-700">
@@ -1170,6 +1290,63 @@ export function ImportDataView({
             </div>
           </div>
         )}
+
+        {tab === "troubleshoot" && (
+          <ul className="space-y-1.5 text-sm text-slate-500">
+            <li>
+              <span className="font-medium text-slate-700">No. Tiket</span> —
+              opsional, harus unik; jika dikosongkan otomatis dibuat dengan
+              format <span className="font-medium">TKT-YYYYMMDD-URUT</span>
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">Judul</span> — wajib
+              diisi
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">
+                Kategori, Urgency, Status
+              </span>{" "}
+              — opsional, sudah berbentuk dropdown (Urgency default
+              &quot;Mengganggu pekerjaan&quot;, Status default &quot;Baru&quot;)
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">
+                Tanggal Lapor, Tanggal Selesai
+              </span>{" "}
+              — opsional, format YYYY-MM-DD (Tanggal Lapor default hari ini)
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">
+                Pelapor, User Terkendala
+              </span>{" "}
+              — opsional, nama user terdaftar; jika User Terkendala diisi dan
+              Divisi/Perusahaan/Cabang dikosongkan, otomatis mengikuti profil
+              user tersebut
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">Perangkat</span> —
+              opsional, isi dengan{" "}
+              <span className="font-medium text-slate-700">No. Seri</span>,{" "}
+              <span className="font-medium text-slate-700">
+                Kode Inventaris
+              </span>
+              , atau{" "}
+              <span className="font-medium text-slate-700">Nama Perangkat</span>
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">
+                Divisi, Perusahaan, Cabang
+              </span>{" "}
+              — opsional, dropdown; Cabang otomatis menyesuaikan Perusahaan
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">
+                Kendala, Teknisi, Diagnosa, Solusi, Catatan Teknisi
+              </span>{" "}
+              — opsional; Teknisi berupa dropdown user aktif divisi IT-CI-BD
+            </li>
+          </ul>
+        )}
       </div>
 
       {/* Langkah 2 — Unggah File */}
@@ -1201,7 +1378,7 @@ export function ImportDataView({
         type="button"
         onClick={mulaiImport}
         disabled={!file || processing}
-        className="w-full rounded-lg border border-indigo-600 bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500"
+        className="w-full rounded-lg border border-indigo-600 bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer"
       >
         {processing
           ? "Memproses..."

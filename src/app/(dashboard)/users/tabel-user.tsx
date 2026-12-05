@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { BarisUser } from "./baris-user";
 import { PaginationBar } from "@/components/pagination-bar";
+import { ExportUserButton } from "./export-user-button";
 
 export type UserRow = {
   id: number;
@@ -664,15 +665,25 @@ export function TabelUser({
         )}
       </div>
 
-      {/* Info jumlah data */}
-      <p className="text-xs text-slate-500">
-        Menampilkan{" "}
-        <span className="font-medium text-slate-700">
-          {paginatedUsers.length}
-        </span>{" "}
-        dari <span className="font-medium text-slate-700">{totalItems}</span>{" "}
-        user (total {users.length}).
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">
+          Menampilkan{" "}
+          <span className="font-medium text-slate-700">
+            {paginatedUsers.length}
+          </span>{" "}
+          dari <span className="font-medium text-slate-700">{totalItems}</span>{" "}
+          user (total {users.length}).
+        </p>
+
+        <ExportUserButton
+          allUsers={users}
+          filteredUsers={sortedUsers}
+          companies={companies}
+          branches={branches}
+          hasActiveFilter={activeFilterCount > 0 || search.trim().length > 0}
+          onNotify={handleNotify}
+        />
+      </div>
 
       {/* ================= TABEL USER ================= */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

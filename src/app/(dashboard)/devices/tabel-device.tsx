@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { BarisDevice } from "./baris-device";
 import { PaginationBar } from "@/components/pagination-bar";
+import { ExportDeviceButton } from "./export-device-button";
 
 export type DeviceItem = {
   id: number;
@@ -728,15 +729,26 @@ export function TabelDevice({
         )}
       </div>
 
-      {/* Info jumlah data */}
-      <p className="text-xs text-slate-500">
-        Menampilkan{" "}
-        <span className="font-medium text-slate-700">
-          {paginatedDevices.length}
-        </span>{" "}
-        dari <span className="font-medium text-slate-700">{totalItems}</span>{" "}
-        perangkat (total {devices.length}).
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">
+          Menampilkan{" "}
+          <span className="font-medium text-slate-700">
+            {paginatedDevices.length}
+          </span>{" "}
+          dari <span className="font-medium text-slate-700">{totalItems}</span>{" "}
+          perangkat (total {devices.length}).
+        </p>
+
+        <ExportDeviceButton
+          filteredDevices={sortedDevices}
+          deviceTypes={deviceTypes}
+          companies={companies}
+          branches={branches}
+          users={users}
+          hasActiveFilter={activeFilterCount > 0 || search.trim().length > 0}
+          onNotify={handleNotify}
+        />
+      </div>
 
       {/* ================= TABEL PERANGKAT ================= */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

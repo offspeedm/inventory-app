@@ -48,10 +48,15 @@ type TicketData = {
   branchId: number | null;
 };
 
-function toDateTimeInputValue(value: Date | string): string {
+function toDateInputValue(value: Date | string): string {
   const d = new Date(value);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
 }
 
 const fieldWrap =
@@ -334,8 +339,8 @@ export function DetailFormTiket({
           <label className={fieldLabel}>Waktu Laporan</label>
           <input
             name="waktu_lapor"
-            type="datetime-local"
-            defaultValue={toDateTimeInputValue(ticket.tglLapor)}
+            type="date"
+            defaultValue={toDateInputValue(ticket.tglLapor)}
             className={fieldInput}
           />
         </div>
