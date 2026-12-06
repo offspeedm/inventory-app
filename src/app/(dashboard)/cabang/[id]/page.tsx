@@ -30,7 +30,9 @@ export default async function CabangDetailPage({
             id: true,
             nama: true,
             email: true,
+            jabatan: true,
             divisi: true,
+            noTelp: true,
             status: true,
           },
           orderBy: [{ status: "asc" }, { nama: "asc" }],
@@ -40,7 +42,11 @@ export default async function CabangDetailPage({
             id: true,
             nama: true,
             kodeInventaris: true,
+            merk: true,
+            tipe: true,
+            serialNumber: true,
             status: true,
+            tglBeli: true,
             type: { select: { nama: true } },
             user: { select: { nama: true } },
           },
@@ -51,10 +57,18 @@ export default async function CabangDetailPage({
             id: true,
             noTiket: true,
             judul: true,
+            kategori: true,
             status: true,
             prioritas: true,
             tglLapor: true,
+            tglSelesai: true,
+            kendala: true,
+            diagnosa: true,
+            solusi: true,
+            catatanTeknisi: true,
+            userTerkendala: { select: { nama: true } },
             device: { select: { nama: true } },
+            teknisi: { select: { nama: true } },
           },
           orderBy: { tglLapor: "desc" },
         },
@@ -72,23 +86,49 @@ export default async function CabangDetailPage({
     (t) => t.status !== "Selesai",
   ).length;
 
+  const companyName = branch.company?.nama ?? null;
+
+  const usersSerialized = branch.users.map((u) => ({
+    id: u.id,
+    nama: u.nama,
+    email: u.email ?? null,
+    jabatan: u.jabatan ?? null,
+    divisi: u.divisi ?? null,
+    noTelp: u.noTelp ?? null,
+    status: u.status,
+    companyName,
+  }));
+
   const devicesSerialized = branch.devices.map((d) => ({
     id: d.id,
     nama: d.nama,
-    kodeInventaris: d.kodeInventaris,
+    kodeInventaris: d.kodeInventaris ?? null,
+    merk: d.merk ?? null,
+    tipe: d.tipe ?? null,
+    serialNumber: d.serialNumber ?? null,
     status: d.status,
+    tglBeli: d.tglBeli ? d.tglBeli.toISOString() : null,
     typeName: d.type?.nama ?? null,
     userName: d.user?.nama ?? null,
+    companyName,
   }));
 
   const ticketsSerialized = branch.tickets.map((t) => ({
     id: t.id,
-    noTiket: t.noTiket,
+    noTiket: t.noTiket ?? null,
     judul: t.judul,
+    kategori: t.kategori ?? null,
     status: t.status,
     prioritas: t.prioritas,
     tglLapor: t.tglLapor.toISOString(),
+    tglSelesai: t.tglSelesai ? t.tglSelesai.toISOString() : null,
+    kendala: t.kendala ?? null,
+    diagnosa: t.diagnosa ?? null,
+    solusi: t.solusi ?? null,
+    catatanTeknisi: t.catatanTeknisi ?? null,
+    userTerkendalaName: t.userTerkendala?.nama ?? null,
     deviceName: t.device?.nama ?? null,
+    teknisiName: t.teknisi?.nama ?? null,
   }));
 
   return (
@@ -115,7 +155,7 @@ export default async function CabangDetailPage({
       />
 
       <SeksiCabangDetail
-        users={branch.users}
+        users={usersSerialized}
         devices={devicesSerialized}
         tickets={ticketsSerialized}
         isAdmin={isAdmin}

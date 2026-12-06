@@ -36,24 +36,51 @@ export default async function PerusahaanDetailPage({
         orderBy: { nama: "asc" },
       },
       users: {
-        select: { id: true, nama: true, divisi: true },
+        select: {
+          id: true,
+          nama: true,
+          email: true,
+          jabatan: true,
+          divisi: true,
+          noTelp: true,
+          status: true,
+          branch: { select: { nama: true } },
+        },
         orderBy: { nama: "asc" },
       },
       devices: {
         select: {
           id: true,
           nama: true,
+          kodeInventaris: true,
+          merk: true,
+          tipe: true,
+          serialNumber: true,
+          status: true,
+          tglBeli: true,
           type: { select: { nama: true } },
+          user: { select: { nama: true } },
+          branch: { select: { nama: true } },
         },
         orderBy: { id: "desc" },
       },
       tickets: {
         select: {
           id: true,
+          noTiket: true,
           judul: true,
+          kategori: true,
           status: true,
           prioritas: true,
           tglLapor: true,
+          tglSelesai: true,
+          kendala: true,
+          diagnosa: true,
+          solusi: true,
+          catatanTeknisi: true,
+          userTerkendala: { select: { nama: true } },
+          device: { select: { nama: true } },
+          teknisi: { select: { nama: true } },
         },
         orderBy: { tglLapor: "desc" },
       },
@@ -62,18 +89,47 @@ export default async function PerusahaanDetailPage({
 
   if (!company) notFound();
 
+  const usersSerialized = company.users.map((u) => ({
+    id: u.id,
+    nama: u.nama,
+    email: u.email ?? null,
+    jabatan: u.jabatan ?? null,
+    divisi: u.divisi ?? null,
+    noTelp: u.noTelp ?? null,
+    status: u.status,
+    branchName: u.branch?.nama ?? null,
+  }));
+
   const devicesSerialized = company.devices.map((d) => ({
     id: d.id,
     nama: d.nama,
+    kodeInventaris: d.kodeInventaris ?? null,
+    merk: d.merk ?? null,
+    tipe: d.tipe ?? null,
+    serialNumber: d.serialNumber ?? null,
+    status: d.status,
+    tglBeli: d.tglBeli ? d.tglBeli.toISOString() : null,
     typeName: d.type?.nama ?? null,
+    userName: d.user?.nama ?? null,
+    branchName: d.branch?.nama ?? null,
   }));
 
   const ticketsSerialized = company.tickets.map((t) => ({
     id: t.id,
+    noTiket: t.noTiket ?? null,
     judul: t.judul,
+    kategori: t.kategori ?? null,
     status: t.status,
     prioritas: t.prioritas,
     tglLapor: t.tglLapor.toISOString(),
+    tglSelesai: t.tglSelesai ? t.tglSelesai.toISOString() : null,
+    kendala: t.kendala ?? null,
+    diagnosa: t.diagnosa ?? null,
+    solusi: t.solusi ?? null,
+    catatanTeknisi: t.catatanTeknisi ?? null,
+    userTerkendalaName: t.userTerkendala?.nama ?? null,
+    deviceName: t.device?.nama ?? null,
+    teknisiName: t.teknisi?.nama ?? null,
   }));
 
   return (
@@ -140,7 +196,7 @@ export default async function PerusahaanDetailPage({
 
       <SeksiPerusahaanDetail
         branches={company.branches}
-        users={company.users}
+        users={usersSerialized}
         devices={devicesSerialized}
         tickets={ticketsSerialized}
         isAdmin={isAdmin}
