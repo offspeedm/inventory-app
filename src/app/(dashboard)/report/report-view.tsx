@@ -26,6 +26,7 @@ import {
   MonitorSmartphone,
   MousePointerClick,
   Network,
+  Presentation,
   Wrench,
   TrendingUp,
   TrendingDown,
@@ -53,8 +54,9 @@ import {
   TiketDetailModal,
 } from "./tiket-detail-section";
 import { UsiaDeviceSection } from "./usia-device-section";
+import { PresentasiSection } from "./presentasi-section";
 
-type Tab = "devices" | "troubleshooting";
+type Tab = "devices" | "troubleshooting" | "presentasi";
 type DeviceSubTab = "ringkasan" | "perangkat-baru" | "mutasi" | "usia-device";
 type TiketSubTab = "ringkasan" | "daftar-tiket";
 type Preset =
@@ -606,6 +608,17 @@ export function ReportView({
         >
           <Wrench className="h-4 w-4" /> Troubleshooting
         </button>
+        <button
+          type="button"
+          onClick={() => setTab("presentasi")}
+          className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition ${
+            tab === "presentasi"
+              ? "bg-white text-violet-600 shadow-sm"
+              : "text-slate-500 hover:text-slate-700"
+          }`}
+        >
+          <Presentation className="h-4 w-4" /> Presentasi PPT
+        </button>
       </div>
 
       {/* Sub-Menu khusus Tab Devices */}
@@ -773,6 +786,19 @@ export function ReportView({
               <UsiaDeviceSection devices={dataUsiaDevices} />
             )}
           </>
+        )
+      ) : tab === "presentasi" ? (
+        dataDevices &&
+        dataTiket && (
+          <PresentasiSection
+            startDate={startDate}
+            endDate={endDate}
+            bandingkan={bandingkan}
+            labelLokasi={labelLokasiAktif}
+            dataDevices={dataDevices}
+            dataTiket={dataTiket}
+            dataUsiaDevices={dataUsiaDevices}
+          />
         )
       ) : (
         dataTiket && (
