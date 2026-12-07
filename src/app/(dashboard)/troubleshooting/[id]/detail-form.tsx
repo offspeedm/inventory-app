@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Wrench, Check, Tag } from "lucide-react";
 import { updateTiket } from "../actions";
 import {
+  DEFAULT_DIVISI,
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
   STATUS_OPTIONS,
@@ -11,6 +12,10 @@ import {
   statusColor,
 } from "@/config/ticket-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import {
+  DateInputWithToday,
+  formatDateToInput,
+} from "@/components/date-input-with-today";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
@@ -22,6 +27,8 @@ type UserOpt = Option & {
 };
 type DeviceOpt = Option & {
   userId: number | null;
+  companyId?: number | null;
+  branchId?: number | null;
   kodeInventaris?: string | null;
   merk?: string | null;
   tipe?: string | null;
@@ -40,6 +47,7 @@ type TicketData = {
   prioritas: string;
   status: string;
   tglLapor: Date | string;
+  tglSelesai: Date | string | null;
   deviceId: number | null;
   userId: number | null;
   userTerkendalaId: number | null;
@@ -47,17 +55,6 @@ type TicketData = {
   companyId: number | null;
   branchId: number | null;
 };
-
-function toDateInputValue(value: Date | string): string {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
 
 const fieldWrap =
   "group relative -mx-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-slate-50 focus-within:bg-indigo-50/60";
@@ -82,6 +79,12 @@ export function DetailFormTiket({
   const [kategori, setKategori] = useState(ticket.kategori ?? "");
   const [urgency, setUrgency] = useState(ticket.prioritas);
   const [status, setStatus] = useState(ticket.status);
+  const [waktuLapor, setWaktuLapor] = useState(
+    formatDateToInput(ticket.tglLapor),
+  );
+  const [waktuSelesai, setWaktuSelesai] = useState(
+    formatDateToInput(ticket.tglSelesai),
+  );
   const [companyId, setCompanyId] = useState(
     ticket.companyId ? String(ticket.companyId) : "",
   );
@@ -201,14 +204,66 @@ export function DetailFormTiket({
     [filteredBranches],
   );
 
+  const divisiOptions = useMemo(() => {
+    const set = new Set<string>(DEFAULT_DIVISI);
+    for (const u of users) {
+      const d = u.divisi?.trim();
+      if (d) set.add(d);
+    }
+    if (divisi.trim()) set.add(divisi.trim());
+    return Array.from(set).map((d) => ({ value: d, label: d }));
+  }, [users, divisi]);
+
+  function handleStatusChange(val: string) {
+    const next = val || ticket.status;
+    setStatus(next);
+    if (next !== "Selesai") {
+      setWaktuSelesai("");
+    }
+  }
+
+  function handleWaktuSelesaiChange(val: string) {
+    setWaktuSelesai(val);
+    if (val) {
+      setStatus("Selesai");
+    }
+  }
+
+  function syncLokasiDariPerangkat(targetDeviceId: string): boolean {
+    const selectedDevice = devices.find((d) => String(d.id) === targetDeviceId);
+    if (!selectedDevice) return false;
+    setCompanyId(
+      selectedDevice.companyId ? String(selectedDevice.companyId) : "",
+    );
+    setBranchId(selectedDevice.branchId ? String(selectedDevice.branchId) : "");
+    return true;
+  }
+
+  function handlePelaporChange(value: string) {
+    setUserId(value);
+    if (!value) return;
+
+    const pelapor = users.find((x) => String(x.id) === value);
+    if (pelapor) {
+      setDivisi(pelapor.divisi ?? "");
+    }
+    syncLokasiDariPerangkat(deviceId);
+  }
+
+  function handleDeviceChange(value: string) {
+    setDeviceId(value);
+    if (!value) return;
+    syncLokasiDariPerangkat(value);
+  }
+
   function handleUserTerkendalaChange(value: string) {
     setUserTerkendalaId(value);
     const u = users.find((x) => String(x.id) === value);
-    if (u) {
-      setDivisi(u.divisi ?? "");
-      setCompanyId(u.companyId ? String(u.companyId) : "");
-      setBranchId(u.branchId ? String(u.branchId) : "");
-    }
+    if (!u) return;
+
+    setDivisi(u.divisi ?? "");
+    setCompanyId(u.companyId ? String(u.companyId) : "");
+    setBranchId(u.branchId ? String(u.branchId) : "");
   }
 
   function handleCompanyChange(nextCompanyId: string) {
@@ -326,7 +381,7 @@ export function DetailFormTiket({
             <SearchableSelect
               name="status"
               value={status}
-              onChange={(val) => setStatus(val || ticket.status)}
+              onChange={handleStatusChange}
               options={statusSelectOptions}
               variant="underline"
               allowClear={false}
@@ -335,14 +390,30 @@ export function DetailFormTiket({
           </div>
         </div>
 
-        <div className={fieldWrap}>
-          <label className={fieldLabel}>Waktu Laporan</label>
-          <input
-            name="waktu_lapor"
-            type="date"
-            defaultValue={toDateInputValue(ticket.tglLapor)}
-            className={fieldInput}
-          />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className={fieldWrap}>
+            <label className={fieldLabel}>Waktu Laporan Masuk</label>
+            <DateInputWithToday
+              name="waktu_lapor"
+              value={waktuLapor}
+              onChange={setWaktuLapor}
+              variant="underline"
+            />
+          </div>
+          <div className={fieldWrap}>
+            <label className={fieldLabel}>Waktu Selesai</label>
+            <DateInputWithToday
+              name="waktu_selesai"
+              value={waktuSelesai}
+              onChange={handleWaktuSelesaiChange}
+              variant="underline"
+              allowClear
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              Memilih tanggal selesai otomatis mengubah status menjadi{" "}
+              <span className="font-medium text-emerald-600">Selesai</span>.
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -351,7 +422,7 @@ export function DetailFormTiket({
             <SearchableSelect
               name="user_id"
               value={userId}
-              onChange={setUserId}
+              onChange={handlePelaporChange}
               options={userOptions}
               variant="underline"
               placeholder="Ketik nama pelapor…"
@@ -375,7 +446,7 @@ export function DetailFormTiket({
           <SearchableSelect
             name="device_id"
             value={deviceId}
-            onChange={setDeviceId}
+            onChange={handleDeviceChange}
             options={deviceOptions}
             variant="underline"
             placeholder="Ketik nama atau kode perangkat…"
@@ -385,12 +456,14 @@ export function DetailFormTiket({
         <div className="grid gap-3 sm:grid-cols-3">
           <div className={fieldWrap}>
             <label className={fieldLabel}>Divisi</label>
-            <input
+            <SearchableSelect
               name="divisi"
               value={divisi}
-              onChange={(e) => setDivisi(e.target.value)}
-              placeholder="-"
-              className={fieldInput}
+              onChange={setDivisi}
+              options={divisiOptions}
+              allowCustom
+              variant="underline"
+              placeholder="Ketik atau pilih divisi…"
             />
           </div>
           <div className={fieldWrap}>

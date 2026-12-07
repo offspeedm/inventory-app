@@ -13,6 +13,9 @@ import {
   Check,
   SlidersHorizontal,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
 } from "lucide-react";
 import { BarisTiket } from "./baris-troubleshooting";
 import { PaginationBar } from "@/components/pagination-bar";
@@ -36,6 +39,8 @@ type DeviceOpt = {
   id: number;
   nama: string;
   userId: number | null;
+  companyId?: number | null;
+  branchId?: number | null;
   kodeInventaris?: string | null;
   merk?: string | null;
   tipe?: string | null;
@@ -54,6 +59,7 @@ export type TicketRow = {
   prioritas: string;
   status: string;
   tglLapor: Date;
+  tglSelesai: Date | null;
   deviceId: number | null;
   userId: number | null;
   userTerkendalaId: number | null;
@@ -77,6 +83,66 @@ type SortField =
   | "pelapor"
   | "teknisi";
 type SortDir = "asc" | "desc";
+type DateFilterMode = "bulan" | "tahun" | "rentang" | "semua";
+
+const NAMA_BULAN = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
+const WIB_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function getWibDateString(val: Date | string | null | undefined): string {
+  if (!val) return "";
+  const d = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  return WIB_DATE_FORMATTER.format(d);
+}
+
+function getMonthDateRange(year: number, month: number): {
+  from: string;
+  to: string;
+} {
+  const mm = String(month).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    from: `${year}-${mm}-01`,
+    to: `${year}-${mm}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
+
+function formatTanggalPendek(isoDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
+  const d = new Date(`${isoDate}T00:00:00+07:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
+}
+
+function parseIsoDateParam(param: string | null): string {
+  if (!param) return "";
+  const trimmed = param.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : "";
+}
 
 function parseNumberList(param: string | null): number[] {
   if (!param) return [];
@@ -100,16 +166,62 @@ export function TabelTiket({
   branches,
   devices,
   users,
+  defaultYear,
+  defaultMonth,
+  todayWib,
 }: {
   tickets: TicketRow[];
   companies: Company[];
   branches: Branch[];
   devices: DeviceOpt[];
   users: UserOpt[];
+  defaultYear: number;
+  defaultMonth: number;
+  todayWib: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  const defaultMonthRange = useMemo(
+    () => getMonthDateRange(defaultYear, defaultMonth),
+    [defaultYear, defaultMonth],
+  );
+
+  const [dateMode, setDateMode] = useState<DateFilterMode>(() => {
+    const p = searchParams.get("periode");
+    if (p === "bulan" || p === "tahun" || p === "rentang" || p === "semua") {
+      return p;
+    }
+    if (searchParams.get("dari") || searchParams.get("sampai")) {
+      return "rentang";
+    }
+    if (searchParams.get("bulan")) {
+      return "bulan";
+    }
+    if (searchParams.get("tahun")) {
+      return "tahun";
+    }
+    return "semua";
+  });
+
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    const y = Number(searchParams.get("tahun"));
+    return !Number.isNaN(y) && y >= 2000 && y <= 2100 ? y : defaultYear;
+  });
+
+  const [selectedMonth, setSelectedMonth] = useState<number>(() => {
+    const m = Number(searchParams.get("bulan"));
+    return !Number.isNaN(m) && m >= 1 && m <= 12 ? m : defaultMonth;
+  });
+
+  const [dateFrom, setDateFrom] = useState<string>(
+    () => parseIsoDateParam(searchParams.get("dari")) || defaultMonthRange.from,
+  );
+
+  const [dateTo, setDateTo] = useState<string>(
+    () => parseIsoDateParam(searchParams.get("sampai")) || defaultMonthRange.to,
+  );
 
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>(() =>
@@ -177,6 +289,18 @@ export function TabelTiket({
 
   const buildQueryString = useCallback(() => {
     const params = new URLSearchParams();
+    if (dateMode === "bulan") {
+      params.set("periode", "bulan");
+      params.set("tahun", String(selectedYear));
+      params.set("bulan", String(selectedMonth));
+    } else if (dateMode === "tahun") {
+      params.set("periode", "tahun");
+      params.set("tahun", String(selectedYear));
+    } else if (dateMode === "rentang") {
+      params.set("periode", "rentang");
+      if (dateFrom) params.set("dari", dateFrom);
+      if (dateTo) params.set("sampai", dateTo);
+    }
     if (search.trim()) params.set("q", search.trim());
     if (selectedCompanies.length > 0)
       params.set("company", selectedCompanies.join(","));
@@ -194,6 +318,11 @@ export function TabelTiket({
     if (pageSize !== 10) params.set("size", String(pageSize));
     return params.toString();
   }, [
+    dateMode,
+    selectedYear,
+    selectedMonth,
+    dateFrom,
+    dateTo,
     search,
     selectedCompanies,
     selectedBranches,
@@ -309,10 +438,100 @@ export function TabelTiket({
     setPage(1);
   }
 
+  const availableYears = useMemo(() => {
+    const yearSet = new Set<number>([defaultYear, selectedYear]);
+    for (const t of tickets) {
+      const dStr = getWibDateString(t.tglLapor);
+      if (dStr) {
+        const y = Number(dStr.slice(0, 4));
+        if (!Number.isNaN(y) && y >= 2000) yearSet.add(y);
+      }
+    }
+    return Array.from(yearSet).sort((a, b) => b - a);
+  }, [tickets, defaultYear, selectedYear]);
+
+  function handleChangeDateMode(nextMode: DateFilterMode) {
+    if (nextMode === "rentang" && dateMode !== "rentang") {
+      if (dateMode === "tahun") {
+        setDateFrom(`${selectedYear}-01-01`);
+        setDateTo(`${selectedYear}-12-31`);
+      } else {
+        const range = getMonthDateRange(selectedYear, selectedMonth);
+        setDateFrom(range.from);
+        setDateTo(range.to);
+      }
+    }
+    setDateMode(nextMode);
+    setPage(1);
+  }
+
+  function shiftMonth(delta: number) {
+    let nextMonth = selectedMonth + delta;
+    let nextYear = selectedYear;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    setSelectedYear(nextYear);
+    setSelectedMonth(nextMonth);
+    setPage(1);
+  }
+
+  function resetPeriodToAll() {
+    setDateMode("semua");
+    setSelectedYear(defaultYear);
+    setSelectedMonth(defaultMonth);
+    setDateFrom(defaultMonthRange.from);
+    setDateTo(defaultMonthRange.to);
+    setPage(1);
+  }
+
+  const periodeLabel = useMemo(() => {
+    if (dateMode === "semua") return "Semua Waktu";
+    if (dateMode === "tahun") return `Tahun ${selectedYear}`;
+    if (dateMode === "bulan") {
+      return `${NAMA_BULAN[selectedMonth - 1] ?? selectedMonth} ${selectedYear}`;
+    }
+    if (dateFrom && dateTo) {
+      const [start, end] =
+        dateFrom <= dateTo ? [dateFrom, dateTo] : [dateTo, dateFrom];
+      return start === end
+        ? formatTanggalPendek(start)
+        : `${formatTanggalPendek(start)} – ${formatTanggalPendek(end)}`;
+    }
+    if (dateFrom) return `Mulai ${formatTanggalPendek(dateFrom)}`;
+    if (dateTo) return `Sampai ${formatTanggalPendek(dateTo)}`;
+    return "Rentang Tanggal";
+  }, [dateMode, selectedYear, selectedMonth, dateFrom, dateTo]);
+
   const filteredTickets = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const monthPrefix = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-`;
+    const yearPrefix = `${selectedYear}-`;
+    const [rangeStart, rangeEnd] =
+      dateFrom && dateTo && dateFrom > dateTo
+        ? [dateTo, dateFrom]
+        : [dateFrom, dateTo];
 
     return tickets.filter((t) => {
+      if (dateMode !== "semua") {
+        const tDate = getWibDateString(t.tglLapor);
+        if (!tDate) return false;
+        if (dateMode === "bulan" && !tDate.startsWith(monthPrefix)) {
+          return false;
+        }
+        if (dateMode === "tahun" && !tDate.startsWith(yearPrefix)) {
+          return false;
+        }
+        if (dateMode === "rentang") {
+          if (rangeStart && tDate < rangeStart) return false;
+          if (rangeEnd && tDate > rangeEnd) return false;
+        }
+      }
+
       if (q) {
         const haystack = [
           t.noTiket,
@@ -373,6 +592,11 @@ export function TabelTiket({
     });
   }, [
     tickets,
+    dateMode,
+    selectedYear,
+    selectedMonth,
+    dateFrom,
+    dateTo,
     search,
     selectedCompanies,
     selectedBranches,
@@ -387,9 +611,9 @@ export function TabelTiket({
 
     copy.sort((a, b) => {
       if (sortField === "terbaru") {
-        const timeA = new Date(a.tglLapor).getTime();
-        const timeB = new Date(b.tglLapor).getTime();
-        if (timeA !== timeB) return (timeA - timeB) * dir;
+        const dateA = getWibDateString(a.tglLapor);
+        const dateB = getWibDateString(b.tglLapor);
+        if (dateA !== dateB) return dateA.localeCompare(dateB) * dir;
         return (a.id - b.id) * dir;
       }
       if (sortField === "judul") {
@@ -644,6 +868,183 @@ export function TabelTiket({
         )}
       </div>
 
+      {/* ================= FILTER PERIODE TANGGAL ================= */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+            <Calendar className="h-3.5 w-3.5 text-indigo-600" />
+            <span className="tracking-wider uppercase">Periode</span>
+          </div>
+
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs">
+            {(
+              [
+                { id: "semua", label: "Semua" },
+                { id: "bulan", label: "Bulan" },
+                { id: "tahun", label: "Tahun" },
+                { id: "rentang", label: "Rentang Tanggal" },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleChangeDateMode(m.id)}
+                className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
+                  dateMode === m.id
+                    ? "bg-white text-indigo-700 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-800"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {dateMode === "bulan" && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                title="Bulan sebelumnya"
+                aria-label="Bulan sebelumnya"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <select
+                aria-label="Pilih bulan"
+                value={selectedMonth}
+                onChange={(e) => {
+                  setSelectedMonth(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none cursor-pointer"
+              >
+                {NAMA_BULAN.map((nama, idx) => (
+                  <option key={nama} value={idx + 1}>
+                    {nama}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Pilih tahun"
+                value={selectedYear}
+                onChange={(e) => {
+                  setSelectedYear(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none cursor-pointer"
+              >
+                {availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                title="Bulan berikutnya"
+                aria-label="Bulan berikutnya"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              {(selectedYear !== defaultYear ||
+                selectedMonth !== defaultMonth) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedYear(defaultYear);
+                    setSelectedMonth(defaultMonth);
+                    setPage(1);
+                  }}
+                  className="h-8 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                >
+                  Bulan Ini
+                </button>
+              )}
+            </div>
+          )}
+
+          {dateMode === "tahun" && (
+            <select
+              aria-label="Pilih tahun"
+              value={selectedYear}
+              onChange={(e) => {
+                setSelectedYear(Number(e.target.value));
+                setPage(1);
+              }}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none cursor-pointer"
+            >
+              {availableYears.map((y) => (
+                <option key={y} value={y}>
+                  Tahun {y}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {dateMode === "rentang" && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="Tanggal mulai"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
+              />
+              <span className="text-xs text-slate-400">s/d</span>
+              <input
+                type="date"
+                aria-label="Tanggal akhir"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFrom(todayWib);
+                  setDateTo(todayWib);
+                  setPage(1);
+                }}
+                className="h-8 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+              >
+                Hari Ini
+              </button>
+            </div>
+          )}
+
+          {dateMode === "semua" && (
+            <span className="text-xs text-slate-500">
+              Menampilkan tiket dari seluruh tanggal
+            </span>
+          )}
+        </div>
+
+        {dateMode !== "semua" && (
+          <button
+            type="button"
+            onClick={resetPeriodToAll}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Reset Periode
+          </button>
+        )}
+      </div>
+
       {/* ================= TEXTBOX SEARCH ================= */}
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -683,7 +1084,8 @@ export function TabelTiket({
           <span className="font-medium text-slate-700">
             {sortedTickets.length}
           </span>{" "}
-          tiket (total {tickets.length}).
+          tiket (total {tickets.length}) ·{" "}
+          <span className="font-medium text-indigo-600">{periodeLabel}</span>
         </p>
 
         <ExportTroubleshootingButton
@@ -691,18 +1093,24 @@ export function TabelTiket({
           companies={companies}
           branches={branches}
           users={users}
-          hasActiveFilter={activeFilterCount > 0 || search.trim().length > 0}
+          hasActiveFilter={
+            activeFilterCount > 0 ||
+            search.trim().length > 0 ||
+            dateMode !== "semua"
+          }
         />
       </div>
 
       {/* ================= TABEL TIKET ================= */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50/80 text-left text-xs font-semibold text-slate-600">
-              <tr>
-                <th className="w-12 px-4 py-3">No</th>
-                <th className="px-4 py-3">
+          <table className="w-full min-w-[960px] table-fixed border-collapse text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/90 text-left text-xs font-semibold text-slate-600">
+              <tr className="divide-x divide-slate-200/70">
+                <th className="w-12 px-3 py-3 text-center whitespace-nowrap">
+                  No
+                </th>
+                <th className="w-[34%] px-3.5 py-3 whitespace-nowrap">
                   <SortButton
                     label="Tiket"
                     active={sortField === "judul"}
@@ -710,7 +1118,7 @@ export function TabelTiket({
                     onClick={() => handleSort("judul")}
                   />
                 </th>
-                <th className="px-4 py-3">
+                <th className="w-[178px] px-3 py-3 whitespace-nowrap">
                   <SortButton
                     label="Urgency"
                     active={sortField === "urgency"}
@@ -718,7 +1126,7 @@ export function TabelTiket({
                     onClick={() => handleSort("urgency")}
                   />
                 </th>
-                <th className="px-4 py-3">
+                <th className="w-[94px] px-3 py-3 text-center whitespace-nowrap">
                   <SortButton
                     label="Status"
                     active={sortField === "status"}
@@ -726,7 +1134,15 @@ export function TabelTiket({
                     onClick={() => handleSort("status")}
                   />
                 </th>
-                <th className="px-4 py-3">
+                <th className="w-[116px] px-3 py-3 text-center whitespace-nowrap">
+                  <SortButton
+                    label="Waktu"
+                    active={sortField === "terbaru"}
+                    dir={sortDir}
+                    onClick={() => handleSort("terbaru")}
+                  />
+                </th>
+                <th className="px-3.5 py-3 whitespace-nowrap">
                   <SortButton
                     label="Pelapor / Terkendala"
                     active={sortField === "pelapor"}
@@ -734,15 +1150,9 @@ export function TabelTiket({
                     onClick={() => handleSort("pelapor")}
                   />
                 </th>
-                <th className="px-4 py-3">
-                  <SortButton
-                    label="Teknisi & Lokasi"
-                    active={sortField === "teknisi"}
-                    dir={sortDir}
-                    onClick={() => handleSort("teknisi")}
-                  />
+                <th className="w-[116px] px-3 py-3 text-center whitespace-nowrap">
+                  Aksi
                 </th>
-                <th className="w-28 px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -752,7 +1162,20 @@ export function TabelTiket({
                     colSpan={7}
                     className="px-4 py-12 text-center text-sm text-slate-400"
                   >
-                    Tidak ada tiket yang sesuai dengan filter atau pencarian.
+                    <p>
+                      {dateMode !== "semua"
+                        ? `Tidak ada tiket pada periode ${periodeLabel}${activeFilterCount > 0 || search.trim() ? " yang sesuai dengan filter atau pencarian" : ""}.`
+                        : "Tidak ada tiket yang sesuai dengan filter atau pencarian."}
+                    </p>
+                    {dateMode !== "semua" && tickets.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleChangeDateMode("semua")}
+                        className="mt-2.5 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
+                      >
+                        Tampilkan Semua Periode
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -869,7 +1292,7 @@ function SortButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 text-left font-semibold text-slate-600 hover:text-indigo-600 cursor-pointer"
+      className="inline-flex items-center gap-1 whitespace-nowrap text-left font-semibold text-slate-600 hover:text-indigo-600 cursor-pointer"
     >
       <span>{label}</span>
       {!active ? (

@@ -174,9 +174,9 @@ export const SLIDE_CATALOG: {
   },
   {
     id: "distribusi-tiket",
-    label: "Kategori & Urgency Tiket",
+    label: "Kategori, Divisi & Urgency Tiket",
     shortLabel: "Analisis Tiket",
-    desc: "Breakdown kategori, urgency & tiket prioritas",
+    desc: "Breakdown kategori, divisi, urgency & tiket prioritas",
   },
   {
     id: "kesimpulan",
@@ -236,9 +236,12 @@ export type TopTicketRow = {
   noTiket: string | null;
   judul: string;
   kategori: string;
+  divisi: string;
   prioritas: string;
   status: string;
   tglLaporStr: string;
+  tglSelesaiStr: string;
+  durasiLabel: string;
   perusahaan: string;
   cabang: string;
   teknisi: string;
@@ -277,6 +280,7 @@ export type PresentationMetrics = {
     tingkatPenyelesaian: number;
     trenBulanan: TrenBulanan[];
     perKategori: Breakdown[];
+    perDivisi: Breakdown[];
     perUrgency: Breakdown[];
     perStatus: Breakdown[];
     puncakBulan: { bulan: string; jumlah: number } | null;
@@ -308,13 +312,35 @@ export function formatRupiahRingkas(nominal: number): string {
 
 export function fmtTanggalSingkat(value: Date | string | null): string {
   if (!value) return "-";
-  const d = new Date(value);
+  const d =
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+      ? new Date(`${value.trim()}T00:00:00+07:00`)
+      : new Date(value);
   if (Number.isNaN(d.getTime())) return "-";
   return d.toLocaleDateString("id-ID", {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Jakarta",
   });
+}
+
+export function formatDurasiHari(
+  durasiHari: number | null | undefined,
+): string {
+  if (durasiHari === null || durasiHari === undefined) return "-";
+  if (durasiHari === 0) return "Hari sama";
+  return `${durasiHari} hari`;
+}
+
+export function formatRataDurasi(
+  rataRataDurasiHari: number | null | undefined,
+): string {
+  if (rataRataDurasiHari === null || rataRataDurasiHari === undefined) {
+    return "-";
+  }
+  if (rataRataDurasiHari === 0) return "hari sama";
+  return `${String(rataRataDurasiHari).replace(".", ",")} hari`;
 }
 
 export function hitungPersenPerubahan(
@@ -489,8 +515,13 @@ export function buildPresentationMetrics({
   );
 
   // Tiket troubleshooting
-  const { totalTiket, totalSelesai, totalAktif: totalTiketAktif, totalKritis } =
-    dataTiket.ringkasan;
+  const {
+    totalTiket,
+    totalSelesai,
+    totalAktif: totalTiketAktif,
+    totalKritis,
+    rataRataDurasiHari,
+  } = dataTiket.ringkasan;
   const tingkatPenyelesaian =
     totalTiket > 0 ? Math.round((totalSelesai / totalTiket) * 100) : 100;
 
@@ -521,9 +552,12 @@ export function buildPresentationMetrics({
     noTiket: t.noTiket,
     judul: t.judul,
     kategori: t.kategori,
+    divisi: t.divisi,
     prioritas: t.prioritas,
     status: t.status,
     tglLaporStr: fmtTanggalSingkat(t.tglLapor),
+    tglSelesaiStr: fmtTanggalSingkat(t.tglSelesai),
+    durasiLabel: formatDurasiHari(t.durasiHari),
     perusahaan: t.perusahaan,
     cabang: t.cabang,
     teknisi: t.teknisi,
@@ -549,9 +583,20 @@ export function buildPresentationMetrics({
   }
 
   const topKat = dataTiket.perKategori[0];
+  const topDivisi = dataTiket.perDivisi.find((div) => div.nama !== "-");
   if (totalTiket > 0) {
+    const avgPart =
+      rataRataDurasiHari !== null
+        ? `, rata-rata selesai ${formatRataDurasi(rataRataDurasiHari)}`
+        : "";
+    const topKatPart = topKat
+      ? `. Kategori terbanyak: ${topKat.nama} (${topKat.jumlah} tiket)`
+      : "";
+    const topDivPart = topDivisi
+      ? `${topKat ? ", divisi terbanyak: " : ". Divisi terbanyak: "}${topDivisi.nama} (${topDivisi.jumlah} tiket)`
+      : "";
     autoInsights.push(
-      `Tim IT menangani ${totalTiket} tiket troubleshooting dengan tingkat penyelesaian ${tingkatPenyelesaian}% (${totalSelesai} selesai, ${totalTiketAktif} masih aktif, ${totalKritis} berdampak pekerjaan berhenti)${topKat ? `. Kategori terbanyak: ${topKat.nama} (${topKat.jumlah} tiket)` : ""}.`,
+      `Tim IT menangani ${totalTiket} tiket troubleshooting dengan tingkat penyelesaian ${tingkatPenyelesaian}% (${totalSelesai} selesai${avgPart}, ${totalTiketAktif} masih aktif, ${totalKritis} berdampak pekerjaan berhenti)${topKatPart}${topDivPart}.`,
     );
   } else {
     autoInsights.push(
@@ -606,6 +651,7 @@ export function buildPresentationMetrics({
       tingkatPenyelesaian,
       trenBulanan: dataTiket.trenBulanan,
       perKategori: dataTiket.perKategori,
+      perDivisi: dataTiket.perDivisi,
       perUrgency: dataTiket.perUrgency,
       perStatus: dataTiket.perStatus,
       puncakBulan: puncakTiket,

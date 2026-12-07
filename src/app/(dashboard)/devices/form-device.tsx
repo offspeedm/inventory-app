@@ -10,6 +10,7 @@ import {
   Upload,
   FileText,
   Image as ImageIcon,
+  Video,
   CheckCircle2,
 } from "lucide-react";
 import { tambahDevice } from "./actions";
@@ -447,14 +448,14 @@ export function FormDevice({
                 <label className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-slate-300 rounded-xl py-5 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 transition-colors">
                   <Upload className="w-5 h-5 text-slate-400" />
                   <span className="text-xs text-slate-500 text-center px-4">
-                    Klik untuk pilih foto/dokumen (bisa lebih dari satu file)
+                    Klik untuk pilih foto, video, atau PDF (bisa lebih dari satu file · maks. 10 MB/file)
                   </span>
                   <input
                     ref={fileInputRef}
                     type="file"
                     name="files"
                     multiple
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                    accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.m4v,.webm,.mov,.ogv,.pdf"
                     className="hidden"
                     onChange={handleFileChange}
                   />
@@ -470,6 +471,8 @@ export function FormDevice({
                         <span className="flex items-center gap-2 truncate">
                           {f.type.startsWith("image/") ? (
                             <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+                          ) : f.type.startsWith("video/") ? (
+                            <Video className="w-4 h-4 text-indigo-500 shrink-0" />
                           ) : (
                             <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
                           )}

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Pencil, Trash2, X, Wrench, History, Paperclip } from "lucide-react";
 import { updateTiket, hapusTiket } from "./actions";
 import {
+  DEFAULT_DIVISI,
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
   STATUS_OPTIONS,
@@ -13,17 +14,10 @@ import {
   statusColor,
 } from "@/config/ticket-fields";
 import { SearchableSelect } from "@/components/searchable-select";
-
-const DEFAULT_DIVISI = [
-  "Operational",
-  "Finance - Accounting",
-  "Admin - HR",
-  "Billing",
-  "IT-CI-BD",
-  "Sales",
-  "Management",
-  "Others",
-];
+import {
+  DateInputWithToday,
+  formatDateToInput,
+} from "@/components/date-input-with-today";
 
 type Company = { id: number; nama: string };
 type Branch = { id: number; nama: string; companyId: number | null };
@@ -39,6 +33,8 @@ type DeviceOpt = {
   id: number;
   nama: string;
   userId: number | null;
+  companyId?: number | null;
+  branchId?: number | null;
   kodeInventaris?: string | null;
   merk?: string | null;
   tipe?: string | null;
@@ -56,6 +52,7 @@ type TicketRow = {
   prioritas: string;
   status: string;
   tglLapor: Date;
+  tglSelesai: Date | null;
   deviceId: number | null;
   userId: number | null;
   userTerkendalaId: number | null;
@@ -71,16 +68,18 @@ type TicketRow = {
   attachmentsCount: number;
 };
 
-function toDateInput(d: Date | string | null): string {
-  if (!d) return "";
+const TANGGAL_TAMPIL_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+function formatTanggalSingkat(d: Date | string | null | undefined): string {
+  if (!d) return "-";
   const dt = new Date(d);
-  if (Number.isNaN(dt.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(dt);
+  if (Number.isNaN(dt.getTime())) return "-";
+  return TANGGAL_TAMPIL_FORMATTER.format(dt);
 }
 
 export function BarisTiket({
@@ -110,6 +109,12 @@ export function BarisTiket({
     ticket.prioritas || "Mengganggu pekerjaan",
   );
   const [status, setStatus] = useState(ticket.status || "Baru");
+  const [waktuLapor, setWaktuLapor] = useState(
+    formatDateToInput(ticket.tglLapor),
+  );
+  const [waktuSelesai, setWaktuSelesai] = useState(
+    formatDateToInput(ticket.tglSelesai),
+  );
   const [userId, setUserId] = useState(
     ticket.userId ? String(ticket.userId) : "",
   );
@@ -134,6 +139,8 @@ export function BarisTiket({
     setKategori(ticket.kategori ?? "");
     setUrgency(ticket.prioritas || "Mengganggu pekerjaan");
     setStatus(ticket.status || "Baru");
+    setWaktuLapor(formatDateToInput(ticket.tglLapor));
+    setWaktuSelesai(formatDateToInput(ticket.tglSelesai));
     setUserId(ticket.userId ? String(ticket.userId) : "");
     setUserTerkendalaId(
       ticket.userTerkendalaId ? String(ticket.userTerkendalaId) : "",
@@ -267,6 +274,48 @@ export function BarisTiket({
   const inputClass =
     "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500";
 
+  function handleStatusChange(val: string) {
+    const next = val || "Baru";
+    setStatus(next);
+    if (next !== "Selesai") {
+      setWaktuSelesai("");
+    }
+  }
+
+  function handleWaktuSelesaiChange(val: string) {
+    setWaktuSelesai(val);
+    if (val) {
+      setStatus("Selesai");
+    }
+  }
+
+  function syncLokasiDariPerangkat(targetDeviceId: string): boolean {
+    const selectedDevice = devices.find((d) => String(d.id) === targetDeviceId);
+    if (!selectedDevice) return false;
+    setCompanyId(
+      selectedDevice.companyId ? String(selectedDevice.companyId) : "",
+    );
+    setBranchId(selectedDevice.branchId ? String(selectedDevice.branchId) : "");
+    return true;
+  }
+
+  function handlePelaporChange(value: string) {
+    setUserId(value);
+    if (!value) return;
+
+    const pelapor = users.find((x) => String(x.id) === value);
+    if (pelapor) {
+      setDivisi(pelapor.divisi ?? "");
+    }
+    syncLokasiDariPerangkat(deviceId);
+  }
+
+  function handleDeviceChange(value: string) {
+    setDeviceId(value);
+    if (!value) return;
+    syncLokasiDariPerangkat(value);
+  }
+
   function handleUserTerkendalaChange(value: string) {
     setUserTerkendalaId(value);
     setDeviceId("");
@@ -312,33 +361,47 @@ export function BarisTiket({
   }
 
   return (
-    <tr className="border-t border-slate-100 hover:bg-slate-50/60 transition-colors">
-      <td className="px-4 py-3 text-slate-500">{index + 1}</td>
+    <tr className="border-t border-slate-200/70 divide-x divide-slate-100 hover:bg-slate-50/70 transition-colors">
+      <td className="px-3 py-3 text-center text-slate-500 align-middle tabular-nums">
+        {index + 1}
+      </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3.5 py-3 align-middle">
         <Link
           href={detailHref}
           onClick={simpanPosisiScroll}
-          className="group inline-flex items-start gap-3"
+          className="group flex w-full min-w-0 items-start gap-2.5"
         >
           <div className="shrink-0 w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <Wrench className="w-5 h-5" />
+            <Wrench className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <p className="font-medium text-slate-800 group-hover:text-indigo-600 truncate flex items-center gap-1.5">
-              {ticket.judul}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                title={ticket.judul}
+                className="font-medium text-slate-800 group-hover:text-indigo-600 truncate"
+              >
+                {ticket.judul}
+              </span>
               {ticket.attachmentsCount > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-400 font-normal">
+                <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-slate-400 font-normal">
                   <Paperclip className="w-3 h-3" /> {ticket.attachmentsCount}
                 </span>
               )}
-            </p>
+            </div>
             {ticket.noTiket && (
-              <p className="text-[11px] font-mono text-indigo-500">
+              <p className="text-[11px] font-mono text-indigo-500 truncate">
                 {ticket.noTiket}
               </p>
             )}
-            <p className="text-xs text-slate-400 truncate">
+            <p
+              title={
+                [ticket.device?.nama, ticket.kategori]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
+              }
+              className="text-xs text-slate-400 truncate"
+            >
               {ticket.device?.nama ? `🖥️ ${ticket.device.nama}` : "—"}
               {ticket.kategori ? ` · ${ticket.kategori}` : ""}
             </p>
@@ -346,10 +409,10 @@ export function BarisTiket({
         </Link>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-3 align-middle">
         <span
           className={
-            "inline-block rounded-full px-2 py-0.5 text-xs font-medium " +
+            "inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium " +
             urgencyColor(ticket.prioritas)
           }
         >
@@ -357,10 +420,10 @@ export function BarisTiket({
         </span>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-3 py-3 text-center align-middle">
         <span
           className={
-            "inline-block rounded-full px-2 py-0.5 text-xs font-medium " +
+            "inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium " +
             statusColor(ticket.status)
           }
         >
@@ -368,33 +431,50 @@ export function BarisTiket({
         </span>
       </td>
 
-      <td className="px-4 py-3 text-slate-600">
-        {ticket.userTerkendala?.nama ?? "-"}
+      <td className="px-3 py-3 whitespace-nowrap text-center text-xs align-middle tabular-nums">
+        <p
+          title="Tanggal laporan masuk"
+          className="font-medium text-slate-700"
+        >
+          {formatTanggalSingkat(ticket.tglLapor)}
+        </p>
+        <p
+          title="Tanggal selesai"
+          className={
+            "mt-0.5 " +
+            (ticket.tglSelesai
+              ? "font-medium text-emerald-700"
+              : "text-slate-400")
+          }
+        >
+          {ticket.tglSelesai ? formatTanggalSingkat(ticket.tglSelesai) : "-"}
+        </p>
+      </td>
+
+      <td className="px-3.5 py-3 text-slate-600 align-middle">
+        <p
+          title={ticket.userTerkendala?.nama ?? undefined}
+          className="truncate font-medium text-slate-700"
+        >
+          {ticket.userTerkendala?.nama ?? "-"}
+        </p>
         {ticket.user && ticket.user.nama !== ticket.userTerkendala?.nama && (
-          <span className="block text-xs text-slate-400">
+          <p
+            title={`Lapor: ${ticket.user.nama}`}
+            className="truncate text-xs text-slate-400"
+          >
             Lapor: {ticket.user.nama}
-          </span>
+          </p>
         )}
         {ticket.divisi && (
-          <span className="block text-xs text-slate-400">{ticket.divisi}</span>
+          <p title={ticket.divisi} className="truncate text-xs text-slate-400">
+            {ticket.divisi}
+          </p>
         )}
       </td>
 
-      <td className="px-4 py-3 text-slate-600">
-        {ticket.teknisi?.nama ?? (
-          <span className="italic text-slate-400">Belum ada teknisi</span>
-        )}
-        {(ticket.company?.nama || ticket.branch?.nama) && (
-          <span className="block text-xs text-slate-400">
-            {[ticket.company?.nama, ticket.branch?.nama]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        )}
-      </td>
-
-      <td className="px-4 py-3">
-        <div className="flex gap-1 justify-end">
+      <td className="px-3 py-3 align-middle">
+        <div className="flex items-center justify-center gap-1">
           <Link
             href={detailHref}
             onClick={simpanPosisiScroll}
@@ -515,7 +595,7 @@ export function BarisTiket({
                     <SearchableSelect
                       name="status"
                       value={status}
-                      onChange={(val) => setStatus(val || "Baru")}
+                      onChange={handleStatusChange}
                       options={statusOptions}
                       allowClear={false}
                       placeholder="Pilih status…"
@@ -523,16 +603,38 @@ export function BarisTiket({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Waktu Laporan
-                  </label>
-                  <input
-                    name="waktu_lapor"
-                    type="date"
-                    defaultValue={toDateInput(ticket.tglLapor)}
-                    className={inputClass}
-                  />
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Waktu Laporan Masuk
+                    </label>
+                    <DateInputWithToday
+                      name="waktu_lapor"
+                      value={waktuLapor}
+                      onChange={setWaktuLapor}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                      Waktu Selesai{" "}
+                      <span className="text-slate-400 font-normal text-xs">
+                        (opsional)
+                      </span>
+                    </label>
+                    <DateInputWithToday
+                      name="waktu_selesai"
+                      value={waktuSelesai}
+                      onChange={handleWaktuSelesaiChange}
+                      allowClear
+                    />
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Memilih tanggal selesai otomatis mengubah status menjadi{" "}
+                      <span className="font-medium text-emerald-600">
+                        Selesai
+                      </span>
+                      .
+                    </p>
+                  </div>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
@@ -542,7 +644,7 @@ export function BarisTiket({
                     <SearchableSelect
                       name="user_id"
                       value={userId}
-                      onChange={setUserId}
+                      onChange={handlePelaporChange}
                       options={activeUserOptions}
                       placeholder="Ketik nama pelapor…"
                     />
@@ -570,7 +672,7 @@ export function BarisTiket({
                   <SearchableSelect
                     name="device_id"
                     value={deviceId}
-                    onChange={setDeviceId}
+                    onChange={handleDeviceChange}
                     options={deviceOptions}
                     placeholder={
                       userTerkendalaId

@@ -7,14 +7,48 @@ import prisma from "@/lib/prisma";
 export const PRIVATE_UPLOAD_ROOT = path.resolve(process.cwd(), "storage", "uploads");
 export const LEGACY_UPLOAD_ROOT = path.resolve(process.cwd(), "public", "uploads");
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_MB = 10;
+const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024; // 10 MB
 const ALLOWED_MIME_TYPES: Record<string, string> = {
   "image/jpeg": ".jpg",
   "image/jpg": ".jpg",
   "image/png": ".png",
   "image/webp": ".webp",
   "application/pdf": ".pdf",
+  "video/mp4": ".mp4",
+  "video/x-m4v": ".m4v",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov",
+  "video/ogg": ".ogv",
 };
+
+const ALLOWED_EXTENSION_FALLBACK: Record<string, string> = {
+  ".jpg": ".jpg",
+  ".jpeg": ".jpg",
+  ".png": ".png",
+  ".webp": ".webp",
+  ".pdf": ".pdf",
+  ".mp4": ".mp4",
+  ".m4v": ".m4v",
+  ".webm": ".webm",
+  ".mov": ".mov",
+  ".ogv": ".ogv",
+};
+
+function resolveAllowedExtension(file: File): string | null {
+  const normalizedType = (file.type || "").split(";")[0].trim().toLowerCase();
+  if (normalizedType && ALLOWED_MIME_TYPES[normalizedType]) {
+    return ALLOWED_MIME_TYPES[normalizedType];
+  }
+  // Fallback ekstensi jika browser mengirim MIME kosong / octet-stream (tetap diverifikasi magic bytes)
+  if (!normalizedType || normalizedType === "application/octet-stream") {
+    const ext = path.extname(file.name || "").toLowerCase();
+    if (ALLOWED_EXTENSION_FALLBACK[ext]) {
+      return ALLOWED_EXTENSION_FALLBACK[ext];
+    }
+  }
+  return null;
+}
 
 export class UploadValidationError extends Error {
   constructor(message: string) {
@@ -24,7 +58,7 @@ export class UploadValidationError extends Error {
 }
 
 /**
- * Validasi magic bytes (header biner file) agar file HTML/JS/EXE tidak bisa disamarkan sebagai gambar/PDF.
+ * Validasi magic bytes (header biner file) agar file HTML/JS/EXE tidak bisa disamarkan sebagai gambar/PDF/video.
  */
 function isValidFileSignature(buffer: Buffer, ext: string): boolean {
   if (buffer.length < 12) return false;
@@ -47,7 +81,24 @@ function isValidFileSignature(buffer: Buffer, ext: string): boolean {
     );
   }
   if (ext === ".pdf") {
-    return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+    return buffer.subarray(0, 1024).includes("%PDF-");
+  }
+  if (ext === ".mp4" || ext === ".mov" || ext === ".m4v") {
+    const boxType = buffer.subarray(4, 8).toString("ascii");
+    return ["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot"].includes(
+      boxType,
+    );
+  }
+  if (ext === ".webm") {
+    return (
+      buffer[0] === 0x1a &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0xdf &&
+      buffer[3] === 0xa3
+    );
+  }
+  if (ext === ".ogv") {
+    return buffer.subarray(0, 4).toString("ascii") === "OggS";
   }
   return false;
 }
@@ -60,21 +111,23 @@ export async function simpanLampiranLokal(
     throw new UploadValidationError("File lampiran tidak boleh kosong.");
   }
 
-  const ext = ALLOWED_MIME_TYPES[file.type];
+  const ext = resolveAllowedExtension(file);
   if (!ext) {
     throw new UploadValidationError(
-      "Format file tidak didukung. Gunakan JPG, PNG, WEBP, atau PDF.",
+      "Format file tidak didukung. Gunakan JPG, PNG, WEBP, PDF, atau video (MP4, WEBM, MOV, OGV).",
     );
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    throw new UploadValidationError("Ukuran file maksimal adalah 5 MB.");
+    throw new UploadValidationError(
+      `Ukuran file maksimal adalah ${MAX_FILE_SIZE_MB} MB.`,
+    );
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
   if (!isValidFileSignature(buffer, ext)) {
     throw new UploadValidationError(
-      "Isi file tidak sesuai dengan format gambar/PDF yang diizinkan.",
+      "Isi file tidak sesuai dengan format gambar, PDF, atau video yang diizinkan.",
     );
   }
 

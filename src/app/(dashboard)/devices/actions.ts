@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { simpanLampiranDevice, hapusLampiranLokal } from "@/lib/lampiran";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
 import { requireRole } from "@/lib/auth";
+import { catatRiwayatStatusDevice } from "@/lib/device-status-history";
 
 export type DeviceActionResult =
   | { ok: true }
@@ -130,8 +131,11 @@ function revalidateDevicePaths(
 export async function tambahDevice(
   formData: FormData,
 ): Promise<DeviceActionResult> {
+  let actorId: number | null = null;
   try {
-    await requireRole(["Admin"]);
+    const session = await requireRole(["Admin"]);
+    const parsedId = Number(session.userId);
+    actorId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
   } catch (err) {
     return {
       ok: false,
@@ -209,6 +213,15 @@ export async function tambahDevice(
         });
       }
 
+      await catatRiwayatStatusDevice(tx, {
+        deviceId: created.id,
+        statusLama: null,
+        statusBaru: created.status,
+        tglEfektif: created.tglBeli ?? waktuSekarang,
+        catatan: "Status awal perangkat",
+        changedBy: actorId,
+      });
+
       return created;
     });
 
@@ -245,8 +258,11 @@ export async function tambahDevice(
 export async function updateDevice(
   formData: FormData,
 ): Promise<DeviceActionResult> {
+  let actorId: number | null = null;
   try {
-    await requireRole(["Admin"]);
+    const session = await requireRole(["Admin"]);
+    const parsedId = Number(session.userId);
+    actorId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
   } catch (err) {
     return {
       ok: false,
@@ -260,6 +276,8 @@ export async function updateDevice(
   }
 
   const dataBaru = bacaForm(formData);
+  const tglStatusEfektif = toNullableString(formData.get("tgl_status_efektif"));
+  const catatanStatus = toNullableString(formData.get("catatan_status"));
   if (!dataBaru.nama) {
     return { ok: false, error: "Nama perangkat wajib diisi." };
   }
@@ -335,7 +353,7 @@ export async function updateDevice(
       const cabangBerubah = dataLama.branchId !== dataBaru.branchId;
       const penempatanBerubah = perusahaanBerubah || cabangBerubah;
 
-      const statusMenutupRiwayat = new Set(["Rusak", "Hilang"]);
+      const statusMenutupRiwayat = new Set(["Rusak", "Hilang", "Dihibahkan"]);
       const statusLamaMenutup = statusMenutupRiwayat.has(dataLama.status);
       const statusBaruMenutup = statusMenutupRiwayat.has(statusFinal);
       const mulaiDitutup = !statusLamaMenutup && statusBaruMenutup;
@@ -351,6 +369,17 @@ export async function updateDevice(
             : {}),
         },
       });
+
+      if (dataLama.status !== statusFinal) {
+        await catatRiwayatStatusDevice(tx, {
+          deviceId: id,
+          statusLama: dataLama.status,
+          statusBaru: statusFinal,
+          tglEfektif: tglStatusEfektif ?? waktuPerubahan,
+          catatan: catatanStatus,
+          changedBy: actorId,
+        });
+      }
 
       if (userBerubah || mulaiDitutup) {
         await tx.deviceAssignment.updateMany({

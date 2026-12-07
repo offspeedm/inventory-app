@@ -27,6 +27,7 @@ import {
   MousePointerClick,
   Network,
   Presentation,
+  Scale,
   Wrench,
   TrendingUp,
   TrendingDown,
@@ -37,6 +38,7 @@ import {
   getLaporanTiket,
   getLaporanUsiaDevices,
   type LaporanDevice,
+  type LaporanRekonsiliasi,
   type LaporanTiket,
   type Breakdown,
   type OpsiFilter,
@@ -55,9 +57,15 @@ import {
 } from "./tiket-detail-section";
 import { UsiaDeviceSection } from "./usia-device-section";
 import { PresentasiSection } from "./presentasi-section";
+import { RekonsiliasiSection } from "./rekonsiliasi-section";
 
 type Tab = "devices" | "troubleshooting" | "presentasi";
-type DeviceSubTab = "ringkasan" | "perangkat-baru" | "mutasi" | "usia-device";
+type DeviceSubTab =
+  | "ringkasan"
+  | "perangkat-baru"
+  | "mutasi"
+  | "usia-device"
+  | "rekonsiliasi";
 type TiketSubTab = "ringkasan" | "daftar-tiket";
 type Preset =
   | "bulan-ini"
@@ -125,8 +133,24 @@ function formatTanggalInput(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+const WIB_YM_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function getWibYearMonth(value: Date | string): { tahun: number; bulan: number } {
+  const [yStr, mStr] = WIB_YM_FORMATTER.format(new Date(value)).split("-");
+  return { tahun: Number(yStr), bulan: Number(mStr) - 1 };
+}
+
 function fmtTanggalSingkat(value: string): string {
-  return new Date(value).toLocaleDateString("id-ID", {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+    ? new Date(`${value.trim()}T00:00:00+07:00`)
+    : new Date(value);
+  return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -191,16 +215,20 @@ const PRESET_LIST: { value: Preset; label: string }[] = [
 export function ReportView({
   initialStartDate,
   initialEndDate,
+  defaultYear,
   initialDevices,
   initialTiket,
   initialUsiaDevices,
+  initialRekonsiliasi,
   initialOpsiFilter,
 }: {
   initialStartDate: string;
   initialEndDate: string;
+  defaultYear: number;
   initialDevices: LaporanDevice;
   initialTiket: LaporanTiket;
   initialUsiaDevices: DeviceBaruItem[];
+  initialRekonsiliasi: LaporanRekonsiliasi;
   initialOpsiFilter: OpsiFilter;
 }) {
   const [tab, setTab] = useState<Tab>("devices");
@@ -303,8 +331,8 @@ export function ReportView({
 
     const items = sumber.filter((d) => {
       if (!d.tglBeli) return false;
-      const t = new Date(d.tglBeli);
-      return t.getFullYear() === tahun && t.getMonth() === bulanIndex;
+      const ym = getWibYearMonth(d.tglBeli);
+      return ym.tahun === tahun && ym.bulan === bulanIndex;
     });
 
     const namaBulan = NAMA_BULAN_PANJANG[bulanIndex] ?? "";
@@ -413,6 +441,18 @@ export function ReportView({
     });
   }
 
+  function bukaModalTiketDivisi(namaDivisi: string) {
+    if (!dataTiket) return;
+    const items = dataTiket.tiketPeriodeIni.filter(
+      (t) => t.divisi === namaDivisi,
+    );
+    setModalTiketData({
+      title: `Tiket Troubleshooting — Divisi: ${namaDivisi}`,
+      subtitle: `Periode ${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)} · ${labelLokasiAktif}`,
+      items,
+    });
+  }
+
   function bukaModalTiketBulan(
     tahun: number,
     bulanIndex: number,
@@ -424,8 +464,8 @@ export function ReportView({
       : dataTiket.tiketPeriodeIni;
 
     const items = sumber.filter((t) => {
-      const d = new Date(t.tglLapor);
-      return d.getFullYear() === tahun && d.getMonth() === bulanIndex;
+      const ym = getWibYearMonth(t.tglLapor);
+      return ym.tahun === tahun && ym.bulan === bulanIndex;
     });
 
     const namaBulan = NAMA_BULAN_PANJANG[bulanIndex] ?? "";
@@ -688,6 +728,24 @@ export function ReportView({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setDeviceSubTab("rekonsiliasi")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+              deviceSubTab === "rekonsiliasi"
+                ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Scale className="h-3.5 w-3.5" />
+            Rekonsiliasi Tahunan
+            {initialRekonsiliasi.ringkasan.selisih !== 0 && (
+              <span className="rounded-full bg-red-600 px-1.5 py-0.2 text-[10px] text-white">
+                !
+              </span>
+            )}
+          </button>
         </div>
       )}
 
@@ -785,6 +843,19 @@ export function ReportView({
             {deviceSubTab === "usia-device" && (
               <UsiaDeviceSection devices={dataUsiaDevices} />
             )}
+
+            {deviceSubTab === "rekonsiliasi" && (
+              <RekonsiliasiSection
+                initialData={initialRekonsiliasi}
+                defaultYear={defaultYear}
+                companyId={companyId}
+                branchId={branchId}
+                labelLokasi={labelLokasiAktif}
+                onDeviceUpdated={() =>
+                  muatData(startDate, endDate, bandingkan, companyId, branchId)
+                }
+              />
+            )}
           </>
         )
       ) : tab === "presentasi" ? (
@@ -817,6 +888,7 @@ export function ReportView({
                 onKlikKategori={bukaModalTiketKategori}
                 onKlikUrgency={bukaModalTiketUrgency}
                 onKlikStatus={(st) => bukaModalTiketStatus(st)}
+                onKlikDivisi={bukaModalTiketDivisi}
               />
             )}
 
@@ -1187,6 +1259,7 @@ function LaporanTiketView({
   onKlikKategori,
   onKlikUrgency,
   onKlikStatus,
+  onKlikDivisi,
 }: {
   data: LaporanTiket;
   bandingkan: boolean;
@@ -1202,10 +1275,13 @@ function LaporanTiketView({
   onKlikKategori: (namaKategori: string) => void;
   onKlikUrgency: (namaUrgency: string) => void;
   onKlikStatus: (namaStatus: string) => void;
+  onKlikDivisi: (namaDivisi: string) => void;
 }) {
+  const avgDurasi = data.ringkasan.rataRataDurasiHari;
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard
           label="Total Tiket"
           value={data.ringkasan.totalTiket}
@@ -1238,6 +1314,21 @@ function LaporanTiketView({
           onClick={onKlikTiketKritis}
           hint="Lihat daftar"
         />
+        <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-4 lg:col-span-1">
+          <p className="text-xs font-medium text-slate-400">
+            Rata-Rata Selesai
+          </p>
+          <p className="mt-1 text-2xl font-bold text-slate-800">
+            {avgDurasi === null
+              ? "-"
+              : avgDurasi === 0
+                ? "Hari sama"
+                : `${avgDurasi} hari`}
+          </p>
+          <p className="mt-2 text-xs text-slate-500">
+            {data.ringkasan.totalSelesaiHariSama} tiket selesai di hari sama
+          </p>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -1298,7 +1389,7 @@ function LaporanTiketView({
         </ResponsiveContainer>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         <BreakdownCard
           title="Per Kategori"
           items={data.perKategori}
@@ -1313,6 +1404,11 @@ function LaporanTiketView({
           title="Per Status"
           items={data.perStatus}
           onSelectItem={onKlikStatus}
+        />
+        <BreakdownCard
+          title="Per Divisi"
+          items={data.perDivisi}
+          onSelectItem={onKlikDivisi}
         />
       </div>
     </div>

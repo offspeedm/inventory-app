@@ -5,6 +5,15 @@ import { TabelTiket } from "./tabel-troubleshooting";
 import { Wrench } from "lucide-react";
 
 export default async function TroubleshootingPage() {
+  const todayWib = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const defaultYear = Number(todayWib.slice(0, 4));
+  const defaultMonth = Number(todayWib.slice(5, 7));
+
   const [companies, branches, devices, users, tickets] = await Promise.all([
     prisma.company.findMany({
       select: { id: true, nama: true },
@@ -19,6 +28,8 @@ export default async function TroubleshootingPage() {
         id: true,
         nama: true,
         userId: true,
+        companyId: true,
+        branchId: true,
         kodeInventaris: true,
         merk: true,
         tipe: true,
@@ -98,6 +109,9 @@ export default async function TroubleshootingPage() {
           branches={branches}
           devices={devices}
           users={users}
+          defaultYear={defaultYear}
+          defaultMonth={defaultMonth}
+          todayWib={todayWib}
         />
       </Suspense>
     </div>

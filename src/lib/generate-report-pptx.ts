@@ -6,6 +6,7 @@ import path from "node:path";
 import PptxGenJS from "pptxgenjs";
 import {
   PRESENTATION_THEMES,
+  formatRataDurasi,
   formatRupiah,
   formatRupiahRingkas,
   formatYoYLabel,
@@ -542,7 +543,10 @@ function addRingkasanSlide(
     {
       label: "Tingkat Penyelesaian",
       value: `${metrics.tiket.tingkatPenyelesaian}%`,
-      subtext: `${t.totalSelesai} dari ${t.totalTiket} tiket selesai`,
+      subtext:
+        t.rataRataDurasiHari !== null
+          ? `${t.totalSelesai}/${t.totalTiket} selesai · rata-rata ${formatRataDurasi(t.rataRataDurasiHari)}`
+          : `${t.totalSelesai} dari ${t.totalTiket} tiket selesai`,
       subColor: theme.success,
       stripeColor: theme.success,
     },
@@ -728,7 +732,12 @@ function addTrenSlide(
       {
         label: "Tiket Selesai",
         value: `${r.totalSelesai} (${metrics.tiket.tingkatPenyelesaian}%)`,
-        subtext: "Tingkat penyelesaian",
+        subtext:
+          r.rataRataDurasiHari === 0
+            ? `Selesai hari sama (${r.totalSelesaiHariSama} tiket)`
+            : r.rataRataDurasiHari !== null
+              ? `Rata-rata ${formatRataDurasi(r.rataRataDurasiHari)} · ${r.totalSelesaiHariSama} hari sama`
+              : "Tingkat penyelesaian",
         subColor: theme.success,
         stripeColor: theme.success,
       },
@@ -920,6 +929,7 @@ function addBreakdownCardPptx(
     tableY = opts.y + 2.92;
   }
 
+  const isNarrow = opts.w < 3.2;
   const rows: PptxGenJS.TableRow[] = opts.items
     .slice(0, opts.maxRows)
     .map((item, idx) => {
@@ -930,16 +940,20 @@ function addBreakdownCardPptx(
           text: [
             { text: "● ", options: { color: dotColor, bold: true } },
             {
-              text: truncateText(item.nama, 24),
+              text: truncateText(item.nama, isNarrow ? 17 : 24),
               options: { color: theme.textDark },
             },
           ],
-          options: { fontSize: 9, align: "left", valign: "middle" },
+          options: {
+            fontSize: isNarrow ? 8.5 : 9,
+            align: "left",
+            valign: "middle",
+          },
         },
         {
           text: `${item.jumlah} (${pct}%)`,
           options: {
-            fontSize: 9,
+            fontSize: isNarrow ? 8.5 : 9,
             bold: true,
             color: theme.textDark,
             align: "right",
@@ -953,7 +967,9 @@ function addBreakdownCardPptx(
     x: opts.x + 0.16,
     y: tableY,
     w: opts.w - 0.32,
-    colW: [(opts.w - 0.32) * 0.68, (opts.w - 0.32) * 0.32],
+    colW: isNarrow
+      ? [(opts.w - 0.32) * 0.64, (opts.w - 0.32) * 0.36]
+      : [(opts.w - 0.32) * 0.68, (opts.w - 0.32) * 0.32],
     rowH: 0.34,
     fontFace: FONT_MAIN,
     border: { type: "solid", pt: 0.4, color: "F1F5F9" },
@@ -1437,16 +1453,17 @@ function addDistribusiTiketSlide(
     config,
     metrics,
     "Analisis Troubleshooting",
-    "Distribusi Kategori, Urgency & Tiket Prioritas",
+    "Distribusi Kategori, Divisi, Urgency & Tiket Prioritas",
     slideNum,
     totalSlides,
     hasLogo,
   );
 
-  const cardW = 3.94;
-  const gap = 0.205;
+  const gap = 0.15;
+  const cardW = (12.23 - gap * 3) / 4;
   const groups = [
     { title: "Per Kategori Kendala", items: metrics.tiket.perKategori },
+    { title: "Per Divisi", items: metrics.tiket.perDivisi },
     { title: "Per Tingkat Urgency", items: metrics.tiket.perUrgency },
     { title: "Per Status Tiket", items: metrics.tiket.perStatus },
   ];
@@ -1518,10 +1535,11 @@ function addDistribusiTiketSlide(
       hdr("No. Tiket"),
       hdr("Judul Kendala"),
       hdr("Kategori"),
+      hdr("Divisi"),
       hdr("Urgency"),
       hdr("Status", "center"),
-      hdr("Tanggal", "center"),
-      hdr("Teknisi"),
+      hdr("Tgl Masuk", "center"),
+      hdr("Tgl Selesai", "center"),
     ],
     ...metrics.tiket.topPrioritas.slice(0, 5).map((t, idx) => {
       const bg = idx % 2 === 1 ? "F8FAFC" : "FFFFFF";
@@ -1531,15 +1549,19 @@ function addDistribusiTiketSlide(
           options: { fontSize: 8, fill: { color: bg }, color: theme.textMuted },
         },
         {
-          text: truncateText(t.judul, 36),
+          text: truncateText(t.judul, 32),
           options: { fontSize: 8.5, bold: true, fill: { color: bg }, color: theme.textDark },
         },
         {
-          text: truncateText(t.kategori, 16),
+          text: truncateText(t.kategori, 15),
           options: { fontSize: 8, fill: { color: bg }, color: theme.textDark },
         },
         {
-          text: truncateText(t.prioritas, 22),
+          text: truncateText(t.divisi, 15),
+          options: { fontSize: 8, fill: { color: bg }, color: theme.textDark },
+        },
+        {
+          text: truncateText(t.prioritas, 21),
           options: {
             fontSize: 8,
             bold: t.prioritas === "Pekerjaan berhenti",
@@ -1562,11 +1584,17 @@ function addDistribusiTiketSlide(
         },
         {
           text: t.tglLaporStr,
-          options: { fontSize: 8, align: "center" as const, fill: { color: bg }, color: theme.textMuted },
+          options: { fontSize: 8, align: "center" as const, fill: { color: bg }, color: theme.textDark },
         },
         {
-          text: truncateText(t.teknisi, 16),
-          options: { fontSize: 8, fill: { color: bg }, color: theme.textDark },
+          text: t.tglSelesaiStr,
+          options: {
+            fontSize: 8,
+            bold: t.tglSelesaiStr !== "-",
+            align: "center" as const,
+            fill: { color: bg },
+            color: t.tglSelesaiStr !== "-" ? theme.success : theme.textMuted,
+          },
         },
       ];
     }),
@@ -1576,7 +1604,7 @@ function addDistribusiTiketSlide(
     x: 0.75,
     y: 4.4,
     w: 11.83,
-    colW: [1.35, 3.25, 1.45, 2.05, 0.98, 1.15, 1.6],
+    colW: [1.35, 2.83, 1.25, 1.25, 1.9, 0.95, 1.15, 1.15],
     rowH: 0.37,
     fontFace: FONT_MAIN,
     border: { type: "solid", pt: 0.5, color: theme.border },

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   PRESENTATION_THEMES,
+  formatRataDurasi,
   formatRupiah,
   formatRupiahRingkas,
   formatYoYLabel,
@@ -586,7 +587,11 @@ function RingkasanSlide({
             theme={theme}
             label="Tingkat Penyelesaian"
             value={`${metrics.tiket.tingkatPenyelesaian}%`}
-            subtext={`${t.totalSelesai} dari ${t.totalTiket} tiket selesai`}
+            subtext={
+              t.rataRataDurasiHari !== null
+                ? `${t.totalSelesai}/${t.totalTiket} selesai · rata-rata ${formatRataDurasi(t.rataRataDurasiHari)}`
+                : `${t.totalSelesai} dari ${t.totalTiket} tiket selesai`
+            }
             subColor={theme.success}
             stripeColor={theme.success}
           />
@@ -895,7 +900,12 @@ function TrenSlide({
           {
             label: "Tiket Selesai",
             value: `${r.totalSelesai} (${metrics.tiket.tingkatPenyelesaian}%)`,
-            subtext: "Tingkat penyelesaian",
+            subtext:
+              r.rataRataDurasiHari === 0
+                ? `Selesai hari sama (${r.totalSelesaiHariSama} tiket)`
+                : r.rataRataDurasiHari !== null
+                  ? `Rata-rata ${formatRataDurasi(r.rataRataDurasiHari)} · ${r.totalSelesaiHariSama} hari sama`
+                  : "Tingkat penyelesaian",
             subColor: theme.success,
             stripeColor: theme.success,
           },
@@ -991,7 +1001,9 @@ function SlideBreakdownCard({
 
   return (
     <div
-      className="flex h-full flex-col rounded-xl border bg-white p-5 shadow-2xs"
+      className={`flex h-full flex-col overflow-hidden rounded-xl border bg-white shadow-2xs ${
+        withDonut ? "p-5" : "p-4"
+      }`}
       style={{ borderColor: hex(theme.border) }}
     >
       <h3 className="text-sm font-bold" style={{ color: hex(theme.primary) }}>
@@ -1462,16 +1474,23 @@ function DistribusiTiketSlide({
       config={config}
       metrics={metrics}
       sectionLabel="Analisis Troubleshooting"
-      title="Distribusi Kategori, Urgency & Tiket Prioritas"
+      title="Distribusi Kategori, Divisi, Urgency & Tiket Prioritas"
       slideNum={slideNum}
       totalSlides={totalSlides}
     >
       <div className="flex h-full flex-col gap-4">
-        <div className="grid h-[215px] shrink-0 grid-cols-3 gap-5">
+        <div className="grid h-[215px] shrink-0 grid-cols-4 gap-3.5">
           <SlideBreakdownCard
             theme={theme}
             title="Per Kategori Kendala"
             items={metrics.tiket.perKategori}
+            withDonut={false}
+            maxRows={5}
+          />
+          <SlideBreakdownCard
+            theme={theme}
+            title="Per Divisi"
+            items={metrics.tiket.perDivisi}
             withDonut={false}
             maxRows={5}
           />
@@ -1513,13 +1532,14 @@ function DistribusiTiketSlide({
                   className="text-left text-white"
                   style={{ backgroundColor: hex(theme.primary) }}
                 >
-                  <th className="px-3 py-2">No. Tiket</th>
-                  <th className="px-3 py-2">Judul Kendala</th>
-                  <th className="px-3 py-2">Kategori</th>
-                  <th className="px-3 py-2">Urgency</th>
-                  <th className="px-3 py-2 text-center">Status</th>
-                  <th className="px-3 py-2 text-center">Tanggal</th>
-                  <th className="px-3 py-2">Teknisi</th>
+                  <th className="px-2.5 py-2">No. Tiket</th>
+                  <th className="px-2.5 py-2">Judul Kendala</th>
+                  <th className="px-2.5 py-2">Kategori</th>
+                  <th className="px-2.5 py-2">Divisi</th>
+                  <th className="px-2.5 py-2">Urgency</th>
+                  <th className="px-2.5 py-2 text-center">Status</th>
+                  <th className="px-2.5 py-2 text-center">Tgl Masuk</th>
+                  <th className="px-2.5 py-2 text-center">Tgl Selesai</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1528,17 +1548,20 @@ function DistribusiTiketSlide({
                     key={t.id}
                     className={idx % 2 === 1 ? "bg-slate-50/70" : "bg-white"}
                   >
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-500">
+                    <td className="whitespace-nowrap px-2.5 py-2 font-mono text-[11px] text-slate-500">
                       {t.noTiket || `#${t.id}`}
                     </td>
-                    <td className="max-w-[290px] truncate px-3 py-2 font-semibold text-slate-800">
+                    <td className="max-w-[240px] truncate px-2.5 py-2 font-semibold text-slate-800">
                       {t.judul}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-slate-600">
+                    <td className="whitespace-nowrap px-2.5 py-2 text-slate-600">
                       {t.kategori}
                     </td>
+                    <td className="max-w-[120px] truncate px-2.5 py-2 text-slate-600">
+                      {t.divisi}
+                    </td>
                     <td
-                      className="whitespace-nowrap px-3 py-2"
+                      className="whitespace-nowrap px-2.5 py-2"
                       style={{
                         color:
                           t.prioritas === "Pekerjaan berhenti"
@@ -1551,7 +1574,7 @@ function DistribusiTiketSlide({
                       {t.prioritas}
                     </td>
                     <td
-                      className="whitespace-nowrap px-3 py-2 text-center font-bold"
+                      className="whitespace-nowrap px-2.5 py-2 text-center font-bold"
                       style={{
                         color:
                           t.status === "Selesai"
@@ -1561,11 +1584,19 @@ function DistribusiTiketSlide({
                     >
                       {t.status}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-center text-slate-500">
+                    <td className="whitespace-nowrap px-2.5 py-2 text-center tabular-nums text-slate-600">
                       {t.tglLaporStr}
                     </td>
-                    <td className="max-w-[140px] truncate px-3 py-2 text-slate-600">
-                      {t.teknisi}
+                    <td
+                      className="whitespace-nowrap px-2.5 py-2 text-center tabular-nums font-medium"
+                      style={{
+                        color:
+                          t.tglSelesaiStr !== "-"
+                            ? hex(theme.success)
+                            : hex(theme.textMuted),
+                      }}
+                    >
+                      {t.tglSelesaiStr}
                     </td>
                   </tr>
                 ))}

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
 import { requireRole, requireSession } from "@/lib/session";
+import { catatRiwayatStatusDevice } from "@/lib/device-status-history";
 
 export async function GET(
   _req: NextRequest,
@@ -117,8 +118,11 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
+  let actorId: number | null = null;
   try {
-    await requireRole(["Admin"]);
+    const session = await requireRole(["Admin"]);
+    const parsedId = Number(session.userId);
+    actorId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
     const status = msg.startsWith("Akses ditolak") ? 403 : 401;
@@ -158,22 +162,46 @@ export async function PATCH(
       return s.length > 0 ? s : null;
     };
 
-    const updated = await prisma.device.update({
-      where: { id: deviceId },
-      data: {
-        nama,
-        kodeInventaris: toNullableStr(body.kodeInventaris),
-        merk: toNullableStr(body.merk),
-        tipe: toNullableStr(body.tipe),
-        serialNumber: toNullableStr(body.serialNumber),
-        tglBeli: body.tglBeli ? new Date(body.tglBeli) : null,
-        status: toNullableStr(body.status) ?? "Aktif",
-        keterangan: toNullableStr(body.keterangan),
-        typeId: toNullableInt(body.typeId),
-        companyId: toNullableInt(body.companyId),
-        branchId: toNullableInt(body.branchId),
-        userId: toNullableInt(body.userId),
-      },
+    const nextStatus = toNullableStr(body.status) ?? "Aktif";
+    const tglStatusEfektif = toNullableStr(body.tglStatusEfektif);
+    const catatanStatus = toNullableStr(body.catatanStatus);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.device.findUnique({
+        where: { id: deviceId },
+        select: { status: true },
+      });
+
+      const saved = await tx.device.update({
+        where: { id: deviceId },
+        data: {
+          nama,
+          kodeInventaris: toNullableStr(body.kodeInventaris),
+          merk: toNullableStr(body.merk),
+          tipe: toNullableStr(body.tipe),
+          serialNumber: toNullableStr(body.serialNumber),
+          tglBeli: body.tglBeli ? new Date(body.tglBeli) : null,
+          status: nextStatus,
+          keterangan: toNullableStr(body.keterangan),
+          typeId: toNullableInt(body.typeId),
+          companyId: toNullableInt(body.companyId),
+          branchId: toNullableInt(body.branchId),
+          userId: toNullableInt(body.userId),
+        },
+      });
+
+      if (existing && existing.status !== nextStatus) {
+        await catatRiwayatStatusDevice(tx, {
+          deviceId,
+          statusLama: existing.status,
+          statusBaru: nextStatus,
+          tglEfektif: tglStatusEfektif ?? new Date(),
+          catatan: catatanStatus ?? "Diubah melalui modal detail perangkat",
+          changedBy: actorId,
+        });
+      }
+
+      return saved;
     });
 
     return NextResponse.json({ success: true, device: updated });

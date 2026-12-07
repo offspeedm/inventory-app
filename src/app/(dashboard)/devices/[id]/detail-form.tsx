@@ -7,6 +7,10 @@ import { MonitorSmartphone, Check, Clock, ListChecks } from "lucide-react";
 import { updateDevice } from "../actions";
 import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import {
+  DateInputWithToday,
+  getTodayDateInput,
+} from "@/components/date-input-with-today";
 
 type Option = { id: number; nama: string };
 type DeviceTypeOption = Option & { spesifikasi?: string[] };
@@ -104,6 +108,10 @@ export function DetailFormDevice({
     device.typeId ? String(device.typeId) : "",
   );
   const [status, setStatus] = useState(device.status);
+  const [tglStatusEfektif, setTglStatusEfektif] = useState<string>(() =>
+    getTodayDateInput(),
+  );
+  const [catatanStatus, setCatatanStatus] = useState<string>("");
   const [companyId, setCompanyId] = useState(
     device.companyId ? String(device.companyId) : "",
   );
@@ -221,6 +229,8 @@ export function DetailFormDevice({
     }
 
     setSavedTick((t) => t + 1);
+    setCatatanStatus("");
+    setTglStatusEfektif(getTodayDateInput());
     router.refresh();
   }
 
@@ -451,6 +461,40 @@ export function DetailFormDevice({
             )}
           </div>
         </div>
+
+        {isAdmin && status !== device.status && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+            <p className="mb-2 text-xs font-semibold text-amber-800">
+              Perubahan Status: {device.status} → {status}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-900/80">
+                  Tanggal Efektif Perubahan Status
+                </label>
+                <DateInputWithToday
+                  name="tgl_status_efektif"
+                  value={tglStatusEfektif}
+                  onChange={setTglStatusEfektif}
+                  variant="box"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-900/80">
+                  Catatan Perubahan (Opsional)
+                </label>
+                <input
+                  name="catatan_status"
+                  type="text"
+                  value={catatanStatus}
+                  onChange={(e) => setCatatanStatus(e.target.value)}
+                  placeholder="mis. Rusak total motherboard / Dihibahkan ke cabang..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className={isAdmin ? fieldWrap : ""}>

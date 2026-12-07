@@ -4,6 +4,7 @@
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
+import { catatRiwayatStatusDevice } from "@/lib/device-status-history";
 import {
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
@@ -508,6 +509,14 @@ export async function importDevices(payload: {
           },
         });
       }
+
+      await catatRiwayatStatusDevice(prisma, {
+        deviceId: device.id,
+        statusLama: null,
+        statusBaru: status,
+        tglEfektif: tglBeli ?? new Date(),
+        catatan: "Import data perangkat",
+      });
 
       berhasil++;
       namaTerdaftar.add(kunci);

@@ -3,6 +3,7 @@
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/session";
+import { catatRiwayatStatusDevice } from "@/lib/device-status-history";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -43,12 +44,18 @@ export async function updateDeviceFromTroubleshoot(
 
     const existing = await prisma.device.findUnique({
       where: { id: deviceId },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, status: true },
     });
 
     if (!existing) {
       return { ok: false, error: "Perangkat tidak ditemukan." };
     }
+
+    const parsedActorId = Number(session.userId);
+    const actorId =
+      Number.isInteger(parsedActorId) && parsedActorId > 0
+        ? parsedActorId
+        : null;
 
     await prisma.device.update({
       where: { id: deviceId },
@@ -65,6 +72,17 @@ export async function updateDeviceFromTroubleshoot(
         branch: branchId ? { connect: { id: branchId } } : { disconnect: true },
       },
     });
+
+    if (existing.status !== status) {
+      await catatRiwayatStatusDevice(prisma, {
+        deviceId,
+        statusLama: existing.status,
+        statusBaru: status,
+        tglEfektif: new Date(),
+        catatan: "Diubah dari halaman Troubleshooting",
+        changedBy: actorId,
+      });
+    }
 
     if (existing.userId !== userId) {
       const now = new Date();
@@ -92,6 +110,7 @@ export async function updateDeviceFromTroubleshoot(
     revalidatePath("/devices");
     revalidatePath(`/devices/${deviceId}`);
     revalidatePath("/troubleshooting");
+    revalidatePath("/report");
 
     return { ok: true };
   } catch (err) {

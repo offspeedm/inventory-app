@@ -16,6 +16,10 @@ import {
   ExternalLink,
   Calendar,
   Tag,
+  History,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   tambahRiwayatPengguna,
@@ -24,6 +28,9 @@ import {
   tambahRiwayatPenempatan,
   updateRiwayatPenempatan,
   hapusRiwayatPenempatan,
+  tambahRiwayatStatus,
+  updateRiwayatStatus,
+  hapusRiwayatStatus,
 } from "./actions";
 import { SearchableSelect } from "@/components/searchable-select";
 import { PaginasiRiwayat } from "./paginasi-riwayat";
@@ -64,6 +71,44 @@ export type TicketItem = {
   solusi?: string | null;
   tindakan?: string | null;
 };
+
+export type StatusHistoryItem = {
+  id: number;
+  statusLama: string | null;
+  statusBaru: string;
+  tglEfektif: Date | string;
+  catatan: string | null;
+  actor: { nama: string } | null;
+};
+
+const DEVICE_STATUS_LIST = [
+  "Aktif",
+  "Available",
+  "Rusak",
+  "Perbaikan",
+  "Tidak dipakai",
+  "Hilang",
+  "Dihibahkan",
+];
+
+function deviceStatusBadge(status: string): string {
+  switch (status) {
+    case "Aktif":
+      return "bg-emerald-100 text-emerald-700";
+    case "Available":
+      return "bg-sky-100 text-sky-700";
+    case "Perbaikan":
+      return "bg-amber-100 text-amber-700";
+    case "Rusak":
+      return "bg-orange-100 text-orange-700";
+    case "Hilang":
+      return "bg-red-100 text-red-700";
+    case "Dihibahkan":
+      return "bg-purple-100 text-purple-700";
+    default:
+      return "bg-slate-100 text-slate-600";
+  }
+}
 
 function fmtTanggal(d: Date | string | null): string {
   if (!d) return "sekarang";
@@ -1001,5 +1046,395 @@ export function RiwayatTroubleshootingCard({
         </div>
       )}
     </>
+  );
+}
+
+// ============================================================================
+// 4. KARTU RIWAYAT STATUS PERANGKAT (UNTUK AUDIT & REKONSILIASI TAHUNAN)
+// ============================================================================
+export function RiwayatStatusCard({
+  deviceId,
+  histories,
+  isAdmin = false,
+}: {
+  deviceId: number;
+  histories: StatusHistoryItem[];
+  isAdmin?: boolean;
+}) {
+  const router = useRouter();
+  const [page, setPage] = useState(1);
+  const pageSize = 5;
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [newStatus, setNewStatus] = useState("Aktif");
+  const [newDate, setNewDate] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date()),
+  );
+  const [newCatatan, setNewCatatan] = useState("");
+
+  const [editStatus, setEditStatus] = useState("Aktif");
+  const [editDate, setEditDate] = useState("");
+  const [editCatatan, setEditCatatan] = useState("");
+
+  const totalPages = Math.max(1, Math.ceil(histories.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () => histories.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [histories, safePage, pageSize],
+  );
+
+  function mulaiEdit(item: StatusHistoryItem) {
+    setAdding(false);
+    setErrorMsg(null);
+    setEditingId(item.id);
+    setEditStatus(item.statusBaru);
+    setEditDate(toDateInput(item.tglEfektif));
+    setEditCatatan(item.catatan ?? "");
+  }
+
+  async function handleTambah(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setSaving(true);
+    setErrorMsg(null);
+    const fd = new FormData();
+    fd.set("device_id", String(deviceId));
+    fd.set("status_baru", newStatus);
+    fd.set("tgl_efektif", newDate);
+    fd.set("catatan", newCatatan);
+    const res = await tambahRiwayatStatus(fd);
+    setSaving(false);
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    setAdding(false);
+    setNewCatatan("");
+    router.refresh();
+  }
+
+  async function handleUpdate(e: FormEvent<HTMLFormElement>, id: number) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setSaving(true);
+    setErrorMsg(null);
+    const fd = new FormData();
+    fd.set("id", String(id));
+    fd.set("device_id", String(deviceId));
+    fd.set("status_baru", editStatus);
+    fd.set("tgl_efektif", editDate);
+    fd.set("catatan", editCatatan);
+    const res = await updateRiwayatStatus(fd);
+    setSaving(false);
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    setEditingId(null);
+    router.refresh();
+  }
+
+  async function handleHapus(id: number) {
+    if (!isAdmin) return;
+    if (!window.confirm("Hapus catatan riwayat status ini?")) return;
+    setSaving(true);
+    setErrorMsg(null);
+    const fd = new FormData();
+    fd.set("id", String(id));
+    fd.set("device_id", String(deviceId));
+    const res = await hapusRiwayatStatus(fd);
+    setSaving(false);
+    if (!res.ok) {
+      setErrorMsg(res.error);
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+            <History className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="font-semibold text-slate-800">
+              Riwayat Status Perangkat{" "}
+              <span className="text-sm font-normal text-slate-400">
+                ({histories.length})
+              </span>
+            </h2>
+            <p className="text-xs text-slate-400">
+              Dasar perhitungan Laporan Rekonsiliasi &amp; Mutasi Aset Tahunan.
+            </p>
+          </div>
+        </div>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+              setErrorMsg(null);
+              setAdding((v) => !v);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {adding ? "Batal" : "Tambah Catatan Status"}
+          </button>
+        )}
+      </div>
+
+      {errorMsg && (
+        <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+          {errorMsg}
+        </p>
+      )}
+
+      {isAdmin && adding && (
+        <form
+          onSubmit={handleTambah}
+          className="mb-4 grid gap-3 rounded-xl border border-violet-200 bg-violet-50/40 p-3 sm:grid-cols-4"
+        >
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              Status Baru
+            </label>
+            <select
+              value={newStatus}
+              onChange={(e) => setNewStatus(e.target.value)}
+              className={inputClass}
+            >
+              {DEVICE_STATUS_LIST.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              Tanggal Efektif
+            </label>
+            <input
+              type="date"
+              required
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              Catatan
+            </label>
+            <input
+              type="text"
+              value={newCatatan}
+              onChange={(e) => setNewCatatan(e.target.value)}
+              placeholder="Opsional..."
+              className={inputClass}
+            />
+          </div>
+          <div className="flex items-end gap-1.5">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50 cursor-pointer"
+            >
+              <Check className="h-3.5 w-3.5" /> Simpan
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdding(false)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </form>
+      )}
+
+      {histories.length === 0 ? (
+        <p className="py-6 text-center text-xs text-slate-400">
+          Belum ada catatan riwayat perubahan status.
+        </p>
+      ) : (
+        <>
+          <div className="divide-y divide-slate-100">
+            {paged.map((item) =>
+              editingId === item.id && isAdmin ? (
+                <form
+                  key={item.id}
+                  onSubmit={(e) => handleUpdate(e, item.id)}
+                  className="grid gap-2.5 bg-violet-50/40 p-3 sm:grid-cols-4"
+                >
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Status
+                    </label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value)}
+                      className={inputClass}
+                    >
+                      {DEVICE_STATUS_LIST.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Tanggal Efektif
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Catatan
+                    </label>
+                    <input
+                      type="text"
+                      value={editCatatan}
+                      onChange={(e) => setEditCatatan(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="flex items-end gap-1.5">
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Simpan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.statusLama ? (
+                        <>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${deviceStatusBadge(item.statusLama)}`}
+                          >
+                            {item.statusLama}
+                          </span>
+                          <ArrowRight className="h-3 w-3 text-slate-400" />
+                        </>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Awal:</span>
+                      )}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${deviceStatusBadge(item.statusBaru)}`}
+                      >
+                        {item.statusBaru}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
+                        <Calendar className="h-3 w-3 text-slate-400" />
+                        {fmtTanggal(item.tglEfektif)}
+                      </span>
+                      {item.actor?.nama && (
+                        <span className="text-[11px] text-slate-400">
+                          oleh {item.actor.nama}
+                        </span>
+                      )}
+                    </div>
+                    {item.catatan && (
+                      <p className="text-xs text-slate-500">{item.catatan}</p>
+                    )}
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => mulaiEdit(item)}
+                        title="Ubah tanggal efektif atau catatan"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      {histories.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleHapus(item.id)}
+                          title="Hapus catatan riwayat"
+                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ),
+            )}
+          </div>
+
+          {histories.length > pageSize && (
+            <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <span>
+                {(safePage - 1) * pageSize + 1}–
+                {Math.min(safePage * pageSize, histories.length)} dari{" "}
+                {histories.length}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="Halaman sebelumnya"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <span className="px-1 font-medium text-slate-700">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="Halaman berikutnya"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }

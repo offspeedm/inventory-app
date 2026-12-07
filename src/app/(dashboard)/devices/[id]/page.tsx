@@ -11,6 +11,7 @@ import {
   RiwayatPenggunaCard,
   RiwayatPenempatanCard,
   RiwayatTroubleshootingCard,
+  RiwayatStatusCard,
 } from "./riwayat-device";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
 import { requireSession } from "@/lib/session";
@@ -71,6 +72,10 @@ export default async function DeviceDetailPage({
         },
         tickets: { orderBy: { tglLapor: "desc" } },
         attachments: { orderBy: { uploadedAt: "desc" } },
+        statusHistories: {
+          include: { actor: { select: { nama: true } } },
+          orderBy: [{ tglEfektif: "desc" }, { id: "desc" }],
+        },
       },
     }),
     prisma.deviceType.findMany({
@@ -184,6 +189,12 @@ export default async function DeviceDetailPage({
 
         <RiwayatTroubleshootingCard tickets={device.tickets} />
       </div>
+
+      <RiwayatStatusCard
+        deviceId={device.id}
+        histories={device.statusHistories}
+        isAdmin={isAdmin}
+      />
     </div>
   );
 }

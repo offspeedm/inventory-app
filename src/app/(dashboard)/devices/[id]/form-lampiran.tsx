@@ -2,7 +2,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload, X, FileText, Image as ImageIcon } from "lucide-react";
+import { Upload, X, FileText, Image as ImageIcon, Video } from "lucide-react";
 import { uploadLampiran } from "./actions";
 
 export function FormLampiran({ deviceId }: { deviceId: number }) {
@@ -56,9 +56,9 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
       <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl py-6 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 transition-colors">
         <Upload className="w-6 h-6 text-slate-400" />
         <span className="text-sm text-slate-500 text-center px-4">
-          Klik untuk pilih foto/lampiran
+          Klik untuk pilih foto, video, atau PDF
           <span className="block text-xs text-slate-400">
-            Bisa pilih lebih dari satu file sekaligus
+            Bisa pilih lebih dari satu file sekaligus · Maks. 10 MB per file
           </span>
         </span>
         <input
@@ -66,7 +66,7 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
           type="file"
           name="files"
           multiple
-          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+          accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.m4v,.webm,.mov,.ogv,.pdf"
           className="hidden"
           onChange={handleChange}
         />
@@ -82,6 +82,8 @@ export function FormLampiran({ deviceId }: { deviceId: number }) {
               <span className="flex items-center gap-2 truncate">
                 {f.type.startsWith("image/") ? (
                   <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+                ) : f.type.startsWith("video/") ? (
+                  <Video className="w-4 h-4 text-indigo-500 shrink-0" />
                 ) : (
                   <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
                 )}

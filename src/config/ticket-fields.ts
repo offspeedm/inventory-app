@@ -18,6 +18,17 @@ export const URGENCY_OPTIONS = [
 
 export const STATUS_OPTIONS = ["Baru", "Diproses", "Selesai"];
 
+export const DEFAULT_DIVISI = [
+  "Operational",
+  "Finance - Accounting",
+  "Admin - HR",
+  "Billing",
+  "IT-CI-BD",
+  "Sales",
+  "Management",
+  "Others",
+];
+
 export function urgencyColor(value: string): string {
   switch (value) {
     case "Pekerjaan berhenti":

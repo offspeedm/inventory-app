@@ -8,26 +8,18 @@ import {
   Upload,
   FileText,
   Image as ImageIcon,
+  Video,
   Sparkles,
 } from "lucide-react";
 import { tambahTiket } from "./actions";
 import {
+  DEFAULT_DIVISI,
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
   STATUS_OPTIONS,
 } from "@/config/ticket-fields";
 import { SearchableSelect } from "@/components/searchable-select";
-
-const DEFAULT_DIVISI = [
-  "Operational",
-  "Finance - Accounting",
-  "Admin - HR",
-  "Billing",
-  "IT-CI-BD",
-  "Sales",
-  "Management",
-  "Others",
-];
+import { DateInputWithToday } from "@/components/date-input-with-today";
 
 type Company = { id: number; nama: string };
 type Branch = { id: number; nama: string; companyId: number | null };
@@ -43,6 +35,8 @@ type DeviceOpt = {
   id: number;
   nama: string;
   userId: number | null;
+  companyId?: number | null;
+  branchId?: number | null;
   kodeInventaris?: string | null;
   merk?: string | null;
   tipe?: string | null;
@@ -63,10 +57,13 @@ export function FormTiket({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [kategori, setKategori] = useState("");
   const [urgency, setUrgency] = useState("Mengganggu pekerjaan");
   const [status, setStatus] = useState("Baru");
+  const [waktuLapor, setWaktuLapor] = useState("");
+  const [waktuSelesai, setWaktuSelesai] = useState("");
   const [userId, setUserId] = useState("");
   const [userTerkendalaId, setUserTerkendalaId] = useState("");
   const [teknisiId, setTeknisiId] = useState("");
@@ -177,6 +174,33 @@ export function FormTiket({
   const inputClass =
     "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm transition-shadow focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500";
 
+  function syncLokasiDariPerangkat(targetDeviceId: string): boolean {
+    const selectedDevice = devices.find((d) => String(d.id) === targetDeviceId);
+    if (!selectedDevice) return false;
+    setCompanyId(
+      selectedDevice.companyId ? String(selectedDevice.companyId) : "",
+    );
+    setBranchId(selectedDevice.branchId ? String(selectedDevice.branchId) : "");
+    return true;
+  }
+
+  function handlePelaporChange(value: string) {
+    setUserId(value);
+    if (!value) return;
+
+    const pelapor = users.find((x) => String(x.id) === value);
+    if (pelapor) {
+      setDivisi(pelapor.divisi ?? "");
+    }
+    syncLokasiDariPerangkat(deviceId);
+  }
+
+  function handleDeviceChange(value: string) {
+    setDeviceId(value);
+    if (!value) return;
+    syncLokasiDariPerangkat(value);
+  }
+
   function handleUserTerkendalaChange(value: string) {
     setUserTerkendalaId(value);
     setDeviceId("");
@@ -221,11 +245,29 @@ export function FormTiket({
     setSelectedFiles(sisa);
   }
 
+  function handleStatusChange(val: string) {
+    const next = val || "Baru";
+    setStatus(next);
+    if (next !== "Selesai") {
+      setWaktuSelesai("");
+    }
+  }
+
+  function handleWaktuSelesaiChange(val: string) {
+    setWaktuSelesai(val);
+    if (val) {
+      setStatus("Selesai");
+    }
+  }
+
   function resetSemua() {
     formRef.current?.reset();
+    setErrorMsg(null);
     setKategori("");
     setUrgency("Mengganggu pekerjaan");
     setStatus("Baru");
+    setWaktuLapor("");
+    setWaktuSelesai("");
     setUserId("");
     setUserTerkendalaId("");
     setTeknisiId("");
@@ -291,13 +333,29 @@ export function FormTiket({
               ref={formRef}
               action={async (formData: FormData) => {
                 setSaving(true);
-                await tambahTiket(formData);
-                resetSemua();
-                setSaving(false);
-                setOpen(false);
+                setErrorMsg(null);
+                try {
+                  await tambahTiket(formData);
+                  resetSemua();
+                  setOpen(false);
+                } catch (err) {
+                  setErrorMsg(
+                    err instanceof Error
+                      ? err.message
+                      : "Gagal menyimpan tiket. Periksa lampiran yang diunggah.",
+                  );
+                } finally {
+                  setSaving(false);
+                }
               }}
               className="px-6 py-5 grid gap-4"
             >
+              {errorMsg && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {errorMsg}
+                </div>
+              )}
+
               <div className="flex items-start gap-2 bg-indigo-50 text-indigo-700 rounded-lg px-3 py-2 text-xs">
                 <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
@@ -353,7 +411,7 @@ export function FormTiket({
                   <SearchableSelect
                     name="status"
                     value={status}
-                    onChange={(val) => setStatus(val || "Baru")}
+                    onChange={handleStatusChange}
                     options={statusOptions}
                     allowClear={false}
                     placeholder="Pilih status…"
@@ -361,14 +419,38 @@ export function FormTiket({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Waktu Laporan{" "}
-                  <span className="text-slate-400 font-normal">
-                    (kosongkan untuk waktu sekarang)
-                  </span>
-                </label>
-                <input name="waktu_lapor" type="date" className={inputClass} />
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Waktu Laporan Masuk{" "}
+                    <span className="text-slate-400 font-normal text-xs">
+                      (kosongkan = hari ini)
+                    </span>
+                  </label>
+                  <DateInputWithToday
+                    name="waktu_lapor"
+                    value={waktuLapor}
+                    onChange={setWaktuLapor}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Waktu Selesai{" "}
+                    <span className="text-slate-400 font-normal text-xs">
+                      (opsional)
+                    </span>
+                  </label>
+                  <DateInputWithToday
+                    name="waktu_selesai"
+                    value={waktuSelesai}
+                    onChange={handleWaktuSelesaiChange}
+                    allowClear
+                  />
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Memilih tanggal selesai otomatis mengubah status menjadi{" "}
+                    <span className="font-medium text-emerald-600">Selesai</span>.
+                  </p>
+                </div>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">
@@ -379,7 +461,7 @@ export function FormTiket({
                   <SearchableSelect
                     name="user_id"
                     value={userId}
-                    onChange={setUserId}
+                    onChange={handlePelaporChange}
                     options={activeUserOptions}
                     placeholder="Ketik nama pelapor…"
                   />
@@ -406,7 +488,7 @@ export function FormTiket({
                 <SearchableSelect
                   name="device_id"
                   value={deviceId}
-                  onChange={setDeviceId}
+                  onChange={handleDeviceChange}
                   options={deviceOptions}
                   placeholder={
                     userTerkendalaId
@@ -545,14 +627,14 @@ export function FormTiket({
                 <label className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-slate-300 rounded-xl py-5 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 transition-colors">
                   <Upload className="w-5 h-5 text-slate-400" />
                   <span className="text-xs text-slate-500 text-center px-4">
-                    Klik untuk pilih foto/dokumen
+                    Klik untuk pilih foto, video, atau PDF (maks. 10 MB/file)
                   </span>
                   <input
                     ref={fileInputRef}
                     type="file"
                     name="files"
                     multiple
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                    accept="image/*,video/mp4,video/webm,video/quicktime,video/ogg,.mp4,.m4v,.webm,.mov,.ogv,.pdf"
                     className="hidden"
                     onChange={handleFileChange}
                   />
@@ -568,6 +650,8 @@ export function FormTiket({
                         <span className="flex items-center gap-2 truncate">
                           {f.type.startsWith("image/") ? (
                             <ImageIcon className="w-4 h-4 text-indigo-500 shrink-0" />
+                          ) : f.type.startsWith("video/") ? (
+                            <Video className="w-4 h-4 text-indigo-500 shrink-0" />
                           ) : (
                             <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
                           )}

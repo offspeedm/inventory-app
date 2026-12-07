@@ -3,6 +3,21 @@
 
 import prisma from "@/lib/prisma";
 import { WHERE_DEVICE_AKTIF } from "@/lib/status-filter";
+import {
+  hitungRekonsiliasiTahunan,
+  type ReconciliationReport,
+} from "@/lib/reconciliation";
+
+export type {
+  ReconciliationCategoryRow,
+  ReconciliationDeviceDetail,
+  ReconciliationReport,
+  ReconciliationSummary,
+} from "@/lib/reconciliation";
+
+export type LaporanRekonsiliasi = ReconciliationReport & {
+  kategoriList: { id: number; nama: string }[];
+};
 
 export type RingkasanDevice = {
   totalPerangkatBaru: number;
@@ -16,6 +31,8 @@ export type RingkasanTiket = {
   totalSelesai: number;
   totalAktif: number;
   totalKritis: number;
+  rataRataDurasiHari: number | null;
+  totalSelesaiHariSama: number;
 };
 
 export type TrenBulanan = {
@@ -52,11 +69,15 @@ export type TiketLaporanItem = {
   prioritas: string;
   status: string;
   tglLapor: Date;
+  tglSelesai: Date | null;
+  durasiHari: number | null;
+  divisi: string;
   perusahaan: string;
   cabang: string;
   deviceId: number | null;
   deviceNama: string | null;
   deviceKode: string | null;
+  pelapor: string;
   userTerkendala: string;
   teknisi: string;
 };
@@ -79,6 +100,7 @@ export type LaporanTiket = {
   perKategori: Breakdown[];
   perUrgency: Breakdown[];
   perStatus: Breakdown[];
+  perDivisi: Breakdown[];
   tiketPeriodeIni: TiketLaporanItem[];
   tiketSebelumnya: TiketLaporanItem[];
 };
@@ -121,28 +143,64 @@ const NAMA_BULAN = [
   "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
 ];
 
-function normalisasiRentang(startDate: string, endDate: string): { start: Date; end: Date } {
-  let start = new Date(startDate);
-  let end = new Date(endDate);
-  if (Number.isNaN(start.getTime())) start = new Date();
-  if (Number.isNaN(end.getTime())) end = new Date();
-  if (start > end) {
-    const tmp = start;
-    start = end;
-    end = tmp;
+const WIB_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function parseTanggalWib(dateStr: string, endOfDay: boolean): Date {
+  const clean = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    return new Date(
+      `${clean}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}+07:00`,
+    );
   }
-  end = new Date(end);
-  end.setHours(23, 59, 59, 999);
+  const d = new Date(clean);
+  if (Number.isNaN(d.getTime())) return new Date();
+  if (endOfDay) d.setHours(23, 59, 59, 999);
+  return d;
+}
+
+function getWibYearMonth(d: Date): { tahun: number; bulan: number } {
+  const [yStr, mStr] = WIB_DATE_FORMATTER.format(d).split("-");
+  return { tahun: Number(yStr), bulan: Number(mStr) - 1 };
+}
+
+function hitungDurasiHariWib(
+  tglLapor: Date,
+  tglSelesai: Date | null,
+): number | null {
+  if (!tglSelesai) return null;
+  const startDay = WIB_DATE_FORMATTER.format(new Date(tglLapor));
+  const endDay = WIB_DATE_FORMATTER.format(new Date(tglSelesai));
+  const ms =
+    Date.parse(`${endDay}T00:00:00Z`) - Date.parse(`${startDay}T00:00:00Z`);
+  if (Number.isNaN(ms)) return null;
+  return Math.max(0, Math.round(ms / (1000 * 60 * 60 * 24)));
+}
+
+function normalisasiRentang(startDate: string, endDate: string): { start: Date; end: Date } {
+  let start = parseTanggalWib(startDate, false);
+  let end = parseTanggalWib(endDate, true);
+  if (start > end) {
+    start = parseTanggalWib(endDate, false);
+    end = parseTanggalWib(startDate, true);
+  }
   return { start, end };
 }
 
 function periodeSetahunSebelumnya(start: Date, end: Date): { start: Date; end: Date } {
-  const s = new Date(start);
-  s.setFullYear(s.getFullYear() - 1);
-  const e = new Date(end);
-  e.setFullYear(e.getFullYear() - 1);
-  e.setHours(23, 59, 59, 999);
-  return { start: s, end: e };
+  const shiftYear = (d: Date, endOfDay: boolean) => {
+    const [yStr, mStr, dStr] = WIB_DATE_FORMATTER.format(d).split("-");
+    const prevY = Number(yStr) - 1;
+    // Hindari 29 Feb di tahun non-kabisat
+    const dayNum =
+      mStr === "02" && dStr === "29" && prevY % 4 !== 0 ? "28" : dStr;
+    return parseTanggalWib(`${prevY}-${mStr}-${dayNum}`, endOfDay);
+  };
+  return { start: shiftYear(start, false), end: shiftYear(end, true) };
 }
 
 function labelBulanUrut(
@@ -150,8 +208,10 @@ function labelBulanUrut(
   end: Date
 ): { label: string; tahun: number; bulan: number }[] {
   const hasil: { label: string; tahun: number; bulan: number }[] = [];
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  const batas = new Date(end.getFullYear(), end.getMonth(), 1);
+  const startYm = getWibYearMonth(start);
+  const endYm = getWibYearMonth(end);
+  const cursor = new Date(startYm.tahun, startYm.bulan, 1);
+  const batas = new Date(endYm.tahun, endYm.bulan, 1);
 
   while (cursor <= batas) {
     const tahun = cursor.getFullYear();
@@ -189,14 +249,42 @@ function hitungRingkasanDevice<T extends { hargaBeli: unknown; status: string }>
   return { totalPerangkatBaru, totalNilaiPembelian, totalAktif, totalBermasalah };
 }
 
-function hitungRingkasanTiket<T extends { status: string; prioritas: string }>(
-  tikets: T[]
-): RingkasanTiket {
+function hitungRingkasanTiket<
+  T extends {
+    status: string;
+    prioritas: string;
+    tglLapor: Date;
+    tglSelesai: Date | null;
+  },
+>(tikets: T[]): RingkasanTiket {
   const totalTiket = tikets.length;
   const totalSelesai = tikets.filter((t) => t.status === "Selesai").length;
   const totalAktif = totalTiket - totalSelesai;
   const totalKritis = tikets.filter((t) => t.prioritas === "Pekerjaan berhenti").length;
-  return { totalTiket, totalSelesai, totalAktif, totalKritis };
+
+  const durasiList: number[] = [];
+  for (const t of tikets) {
+    const dur = hitungDurasiHariWib(t.tglLapor, t.tglSelesai);
+    if (dur !== null) durasiList.push(dur);
+  }
+  const rataRataDurasiHari =
+    durasiList.length > 0
+      ? Number(
+          (
+            durasiList.reduce((sum, v) => sum + v, 0) / durasiList.length
+          ).toFixed(1),
+        )
+      : null;
+  const totalSelesaiHariSama = durasiList.filter((d) => d === 0).length;
+
+  return {
+    totalTiket,
+    totalSelesai,
+    totalAktif,
+    totalKritis,
+    rataRataDurasiHari,
+    totalSelesaiHariSama,
+  };
 }
 
 function toNullableInt(value: number | null | undefined): number | null {
@@ -227,10 +315,13 @@ const SELECT_TIKET_LAPORAN = {
   prioritas: true,
   status: true,
   tglLapor: true,
+  tglSelesai: true,
+  divisi: true,
   deviceId: true,
   company: { select: { nama: true } },
   branch: { select: { nama: true } },
   device: { select: { nama: true, kodeInventaris: true } },
+  user: { select: { nama: true } },
   userTerkendala: { select: { nama: true } },
   teknisi: { select: { nama: true } },
 } as const;
@@ -275,10 +366,13 @@ function mapTiketLaporanItem(t: {
   prioritas: string;
   status: string;
   tglLapor: Date;
+  tglSelesai: Date | null;
+  divisi: string | null;
   deviceId: number | null;
   company: { nama: string } | null;
   branch: { nama: string } | null;
   device: { nama: string; kodeInventaris: string | null } | null;
+  user: { nama: string } | null;
   userTerkendala: { nama: string } | null;
   teknisi: { nama: string } | null;
 }): TiketLaporanItem {
@@ -290,11 +384,15 @@ function mapTiketLaporanItem(t: {
     prioritas: t.prioritas,
     status: t.status,
     tglLapor: t.tglLapor,
+    tglSelesai: t.tglSelesai,
+    durasiHari: hitungDurasiHariWib(t.tglLapor, t.tglSelesai),
+    divisi: t.divisi?.trim() || "Tanpa Divisi",
     perusahaan: t.company?.nama ?? "Belum Ditempatkan",
     cabang: t.branch?.nama ?? "-",
     deviceId: t.deviceId,
     deviceNama: t.device?.nama ?? null,
     deviceKode: t.device?.kodeInventaris ?? null,
+    pelapor: t.user?.nama ?? "-",
     userTerkendala: t.userTerkendala?.nama ?? "-",
     teknisi: t.teknisi?.nama ?? "-",
   };
@@ -366,15 +464,15 @@ export async function getLaporanDevices(
   const trenBulanan: TrenBulanan[] = bulanList.map(({ label, tahun, bulan }) => {
     const periodeIni = devicesPeriodeIniRaw.filter((d) => {
       if (!d.tglBeli) return false;
-      const t = new Date(d.tglBeli);
-      return t.getFullYear() === tahun && t.getMonth() === bulan;
+      const ym = getWibYearMonth(new Date(d.tglBeli));
+      return ym.tahun === tahun && ym.bulan === bulan;
     }).length;
 
     const periodeSebelumnya = bandingkan
       ? devicesSebelumnyaRaw.filter((d) => {
           if (!d.tglBeli) return false;
-          const t = new Date(d.tglBeli);
-          return t.getFullYear() === tahun - 1 && t.getMonth() === bulan;
+          const ym = getWibYearMonth(new Date(d.tglBeli));
+          return ym.tahun === tahun - 1 && ym.bulan === bulan;
         }).length
       : null;
 
@@ -475,14 +573,14 @@ export async function getLaporanTiket(
   const bulanList = labelBulanUrut(start, end);
   const trenBulanan: TrenBulanan[] = bulanList.map(({ label, tahun, bulan }) => {
     const periodeIni = tiketPeriodeIniRaw.filter((t) => {
-      const d = new Date(t.tglLapor);
-      return d.getFullYear() === tahun && d.getMonth() === bulan;
+      const ym = getWibYearMonth(new Date(t.tglLapor));
+      return ym.tahun === tahun && ym.bulan === bulan;
     }).length;
 
     const periodeSebelumnya = bandingkan
       ? tiketSebelumnyaRaw.filter((t) => {
-          const d = new Date(t.tglLapor);
-          return d.getFullYear() === tahun - 1 && d.getMonth() === bulan;
+          const ym = getWibYearMonth(new Date(t.tglLapor));
+          return ym.tahun === tahun - 1 && ym.bulan === bulan;
         }).length
       : null;
 
@@ -501,6 +599,10 @@ export async function getLaporanTiket(
   );
   const perUrgency = kelompokkan(tiketPeriodeIniRaw, (t) => t.prioritas);
   const perStatus = kelompokkan(tiketPeriodeIniRaw, (t) => t.status);
+  const perDivisi = kelompokkan(
+    tiketPeriodeIniRaw,
+    (t) => t.divisi?.trim() || "Tanpa Divisi"
+  );
 
   return {
     ringkasan,
@@ -509,6 +611,7 @@ export async function getLaporanTiket(
     perKategori,
     perUrgency,
     perStatus,
+    perDivisi,
     tiketPeriodeIni: tiketPeriodeIniRaw.map(mapTiketLaporanItem),
     tiketSebelumnya: tiketSebelumnyaRaw.map(mapTiketLaporanItem),
   };
@@ -702,4 +805,73 @@ export async function getRiwayatPerubahan(
   if (idSet) rows = rows.filter((r) => idSet.has(r.deviceId));
 
   return rows;
+}
+
+export async function getLaporanRekonsiliasi(
+  tahun: number,
+  typeId?: number | null,
+  companyId?: number | null,
+  branchId?: number | null,
+): Promise<LaporanRekonsiliasi> {
+  const tId = toNullableInt(typeId);
+  const cId = toNullableInt(companyId);
+  const bId = toNullableInt(branchId);
+
+  const [devices, kategoriList] = await Promise.all([
+    prisma.device.findMany({
+      where: {
+        ...(cId ? { companyId: cId } : {}),
+        ...(bId ? { branchId: bId } : {}),
+      },
+      include: {
+        type: { select: { id: true, nama: true } },
+        company: { select: { nama: true } },
+        branch: { select: { nama: true } },
+        user: { select: { nama: true } },
+        statusHistories: {
+          select: {
+            id: true,
+            statusLama: true,
+            statusBaru: true,
+            tglEfektif: true,
+            catatan: true,
+          },
+          orderBy: [{ tglEfektif: "asc" }, { id: "asc" }],
+        },
+      },
+      orderBy: { id: "asc" },
+    }),
+    prisma.deviceType.findMany({
+      select: { id: true, nama: true },
+      orderBy: { nama: "asc" },
+    }),
+  ]);
+
+  const report = hitungRekonsiliasiTahunan(
+    devices.map((d) => ({
+      id: d.id,
+      nama: d.nama,
+      kodeInventaris: d.kodeInventaris,
+      merk: d.merk,
+      tipe: d.tipe,
+      serialNumber: d.serialNumber,
+      typeId: d.typeId,
+      typeNama: d.type?.nama ?? "Tanpa Kategori",
+      perusahaan: d.company?.nama ?? "-",
+      cabang: d.branch?.nama ?? "-",
+      pengguna: d.user?.nama ?? "-",
+      statusSekarang: d.status,
+      tglBeli: d.tglBeli,
+      createdAt: d.createdAt,
+      hargaBeli: d.hargaBeli ? Number(d.hargaBeli) : null,
+      statusHistories: d.statusHistories,
+    })),
+    tahun,
+    { filterTypeId: tId },
+  );
+
+  return {
+    ...report,
+    kategoriList,
+  };
 }
