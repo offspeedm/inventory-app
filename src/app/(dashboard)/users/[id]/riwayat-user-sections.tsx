@@ -23,7 +23,7 @@ export type UserDeviceItem = {
 
 export type UserAssignmentItem = {
   id: number;
-  tglMulai: string;
+  tglMulai: string | null;
   tglSelesai: string | null;
   device: {
     id: number;
@@ -254,8 +254,8 @@ export function RiwayatUserSections({
                     </DeviceLinkModalTrigger>
 
                     <p className="mt-1 text-xs text-slate-500">
-                      {formatTanggal(item.tglMulai)} sampai{" "}
-                      {formatTanggal(item.tglSelesai)}
+                      {item.tglMulai ? formatTanggal(item.tglMulai) : "-"}{" "}
+                      sampai {formatTanggal(item.tglSelesai)}
                     </p>
                   </li>
                 ))}

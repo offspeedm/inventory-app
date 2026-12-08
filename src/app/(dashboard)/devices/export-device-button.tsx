@@ -4,7 +4,7 @@
 import { useState } from "react";
 import ExcelJS from "exceljs";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
-import { deviceFields } from "@/config/device-fields";
+import { deviceFields, getFieldsForType } from "@/config/device-fields";
 import { getDataRiwayatExportDevices } from "./export-actions";
 import type { DeviceItem } from "./tabel-device";
 
@@ -13,11 +13,16 @@ type CompanyOption = { id: number; nama: string };
 type BranchOption = { id: number; nama: string; companyId: number | null };
 type UserOption = { id: number; nama: string };
 
-type KolomTemplate = { header: string; width: number };
+type KolomTemplate = {
+  header: string;
+  width: number;
+  numFmt?: string;
+};
 
 const BIRU_HEADER = "FF2563EB";
 const BORDER_ABU = "FFD1D5DB";
-const JUMLAH_SLOT_SPESIFIKASI = 4;
+const MIN_SLOT_SPESIFIKASI = 4;
+const MAX_SLOT_SPESIFIKASI = 12;
 const MIN_ROWS_VALIDASI = 999;
 const BATAS_MAKSIMAL_USER_DROPDOWN = 1000;
 
@@ -32,52 +37,68 @@ const STATUS_LIST = [
 ];
 
 const DEVICE_KOLOM_DASAR: KolomTemplate[] = [
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
   { header: "Nama Perangkat", width: 24 },
-  { header: "Jenis", width: 14 },
+  { header: "Jenis", width: 16 },
   { header: "Merk", width: 14 },
   { header: "Tipe/Model", width: 16 },
-  { header: "No. Seri", width: 14 },
-  { header: "Status", width: 14 },
-  { header: "Tanggal Beli", width: 14 },
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Status", width: 15 },
+  { header: "Tgl Efektif Status", width: 18, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Beli", width: 14, numFmt: "yyyy-mm-dd" },
   { header: "Harga Beli", width: 14 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
-  { header: "Tgl Mulai Penempatan", width: 18 },
+  { header: "Tgl Mulai Penempatan", width: 20, numFmt: "yyyy-mm-dd" },
   { header: "Pengguna", width: 20 },
-  { header: "Tgl Mulai Pengguna", width: 18 },
+  { header: "Tgl Mulai Pengguna", width: 18, numFmt: "yyyy-mm-dd" },
   { header: "Keterangan", width: 26 },
 ];
 
-function buatKolomSpesifikasi(): KolomTemplate[] {
+function buatKolomSpesifikasi(jumlahSlot: number): KolomTemplate[] {
   const kolom: KolomTemplate[] = [];
-  for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
+  for (let slot = 1; slot <= jumlahSlot; slot++) {
     kolom.push({ header: `Spesifikasi ${slot} (Nama)`, width: 18 });
     kolom.push({ header: `Spesifikasi ${slot} (Nilai)`, width: 16 });
   }
   return kolom;
 }
 
-const DEVICE_KOLOM: KolomTemplate[] = [
-  ...DEVICE_KOLOM_DASAR,
-  ...buatKolomSpesifikasi(),
-];
-
 const RIWAYAT_PENGGUNA_KOLOM: KolomTemplate[] = [
-  { header: "No. Seri", width: 14 },
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
   { header: "Nama Perangkat", width: 24 },
   { header: "Nama User", width: 22 },
-  { header: "Tanggal Mulai", width: 16 },
-  { header: "Tanggal Selesai", width: 16 },
+  { header: "Tanggal Mulai", width: 16, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Selesai", width: 16, numFmt: "yyyy-mm-dd" },
 ];
 
 const RIWAYAT_PENEMPATAN_KOLOM: KolomTemplate[] = [
-  { header: "No. Seri", width: 14 },
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
   { header: "Nama Perangkat", width: 24 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
-  { header: "Tanggal Mulai", width: 16 },
-  { header: "Tanggal Selesai", width: 16 },
+  { header: "Tanggal Mulai", width: 16, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Selesai", width: 16, numFmt: "yyyy-mm-dd" },
 ];
+
+const RIWAYAT_STATUS_KOLOM: KolomTemplate[] = [
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
+  { header: "Nama Perangkat", width: 24 },
+  { header: "Status Sebelumnya", width: 18 },
+  { header: "Status Baru", width: 18 },
+  { header: "Tanggal Efektif", width: 16, numFmt: "yyyy-mm-dd" },
+  { header: "Catatan", width: 30 },
+];
+
+const DATE_FORMATTER_WIB = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 function kolomHuruf(index: number): string {
   let hasil = "";
@@ -90,11 +111,11 @@ function kolomHuruf(index: number): string {
   return hasil;
 }
 
-function formatTanggalIso(val: Date | string | null | undefined): string {
+function formatTanggalWib(val: Date | string | null | undefined): string {
   if (!val) return "";
   const date = val instanceof Date ? val : new Date(val);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toISOString().slice(0, 10);
+  return DATE_FORMATTER_WIB.format(date);
 }
 
 function terapkanStyleBarisData(row: ExcelJS.Row) {
@@ -118,6 +139,12 @@ function buatSheetDenganHeader(
   const sheet = workbook.addWorksheet(namaSheet);
   sheet.columns = kolom.map((k) => ({ header: k.header, width: k.width }));
 
+  kolom.forEach((k, idx) => {
+    if (k.numFmt) {
+      sheet.getColumn(idx + 1).numFmt = k.numFmt;
+    }
+  });
+
   const headerRow = sheet.getRow(1);
   headerRow.eachCell((cell) => {
     cell.fill = {
@@ -127,6 +154,7 @@ function buatSheetDenganHeader(
     };
     cell.font = { color: { argb: "FFFFFFFF" }, bold: true, size: 11 };
     cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.numFmt = "@";
     cell.border = {
       top: { style: "thin", color: { argb: BORDER_ABU } },
       bottom: { style: "thin", color: { argb: BORDER_ABU } },
@@ -367,8 +395,31 @@ export function ExportDeviceButton({
       const deviceIds = filteredDevices.map((d) => d.id);
       const dataRiwayat = await getDataRiwayatExportDevices(deviceIds);
 
+      // Siapkan map spesifikasi per jenis dari Master Jenis Device di database
+      const spekMap: Record<string, string[]> = {};
+      for (const dt of deviceTypes) {
+        spekMap[dt.nama] = getFieldsForType(dt.nama, dt.spesifikasi);
+      }
+
+      const maxTypeSpek = Object.values(
+        Object.keys(spekMap).length > 0 ? spekMap : deviceFields,
+      ).reduce((max, list) => Math.max(max, list.length), 0);
+      const maxAttrDevice = filteredDevices.reduce(
+        (max, d) => Math.max(max, d.attributes.length),
+        0,
+      );
+      const jumlahSlotSpek = Math.max(
+        MIN_SLOT_SPESIFIKASI,
+        Math.min(Math.max(maxTypeSpek, maxAttrDevice), MAX_SLOT_SPESIFIKASI),
+      );
+
+      const deviceKolom: KolomTemplate[] = [
+        ...DEVICE_KOLOM_DASAR,
+        ...buatKolomSpesifikasi(jumlahSlotSpek),
+      ];
+
       const workbook = new ExcelJS.Workbook();
-      const sheetData = buatSheetDenganHeader(workbook, "Data", DEVICE_KOLOM);
+      const sheetData = buatSheetDenganHeader(workbook, "Data", deviceKolom);
       const sheetRiwayatPengguna = buatSheetDenganHeader(
         workbook,
         "Riwayat Pengguna",
@@ -379,15 +430,21 @@ export function ExportDeviceButton({
         "Riwayat Penempatan",
         RIWAYAT_PENEMPATAN_KOLOM,
       );
+      const sheetRiwayatStatus = buatSheetDenganHeader(
+        workbook,
+        "Riwayat Status",
+        RIWAYAT_STATUS_KOLOM,
+      );
 
-      // 1. Sheet "Data" — Kondisi perangkat saat ini + tgl mulai aktif + spesifikasi
+      // 1. Sheet "Data" — Kondisi perangkat saat ini + tgl efektif status + spesifikasi
       filteredDevices.forEach((d) => {
         const spekCells: string[] = [];
-        for (let slot = 0; slot < JUMLAH_SLOT_SPESIFIKASI; slot++) {
+        for (let slot = 0; slot < jumlahSlotSpek; slot++) {
           const attr = d.attributes[slot];
           spekCells.push(attr?.key ?? "", attr?.value ?? "");
         }
 
+        const tglEfektifStatus = dataRiwayat.tglEfektifStatusAktif[d.id] ?? "";
         const tglMulaiPenempatan =
           d.companyId || d.branchId
             ? (dataRiwayat.tglMulaiPenempatanAktif[d.id] ?? "")
@@ -397,13 +454,15 @@ export function ExportDeviceButton({
           : "";
 
         const row = sheetData.addRow([
+          d.kodeInventaris ?? "",
           d.nama ?? "",
           d.type?.nama ?? "",
           d.merk ?? "",
           d.tipe ?? "",
           d.serialNumber ?? "",
           d.status ?? "",
-          formatTanggalIso(d.tglBeli),
+          tglEfektifStatus,
+          formatTanggalWib(d.tglBeli),
           d.hargaBeli !== null && d.hargaBeli !== undefined ? d.hargaBeli : "",
           d.company?.nama ?? "",
           d.branch?.nama ?? "",
@@ -414,7 +473,8 @@ export function ExportDeviceButton({
           ...spekCells,
         ]);
 
-        row.getCell(5).numFmt = "@";
+        row.getCell(1).numFmt = "@";
+        row.getCell(6).numFmt = "@";
         terapkanStyleBarisData(row);
       });
 
@@ -422,6 +482,7 @@ export function ExportDeviceButton({
       dataRiwayat.riwayatPengguna.forEach((item) => {
         const row = sheetRiwayatPengguna.addRow([
           item.serialNumber,
+          item.kodeInventaris,
           item.namaPerangkat,
           item.namaUser,
           item.tglMulai,
@@ -429,6 +490,7 @@ export function ExportDeviceButton({
         ]);
 
         row.getCell(1).numFmt = "@";
+        row.getCell(2).numFmt = "@";
         terapkanStyleBarisData(row);
       });
 
@@ -436,6 +498,7 @@ export function ExportDeviceButton({
       dataRiwayat.riwayatPenempatan.forEach((item) => {
         const row = sheetRiwayatPenempatan.addRow([
           item.serialNumber,
+          item.kodeInventaris,
           item.namaPerangkat,
           item.perusahaan,
           item.cabang,
@@ -444,18 +507,26 @@ export function ExportDeviceButton({
         ]);
 
         row.getCell(1).numFmt = "@";
+        row.getCell(2).numFmt = "@";
         terapkanStyleBarisData(row);
       });
 
-      // Siapkan map spesifikasi per jenis & relasi cabang per perusahaan
-      const spekMap: Record<string, string[]> = { ...deviceFields };
-      for (const dt of deviceTypes) {
-        if (dt.spesifikasi && dt.spesifikasi.length > 0) {
-          spekMap[dt.nama] = dt.spesifikasi;
-        } else if (!spekMap[dt.nama]) {
-          spekMap[dt.nama] = [];
-        }
-      }
+      // 4. Sheet "Riwayat Status" — Histori lengkap status perangkat (Rekonsiliasi Tahunan)
+      dataRiwayat.riwayatStatus.forEach((item) => {
+        const row = sheetRiwayatStatus.addRow([
+          item.serialNumber,
+          item.kodeInventaris,
+          item.namaPerangkat,
+          item.statusLama,
+          item.statusBaru,
+          item.tglEfektif,
+          item.catatan,
+        ]);
+
+        row.getCell(1).numFmt = "@";
+        row.getCell(2).numFmt = "@";
+        terapkanStyleBarisData(row);
+      });
 
       const daftarPerusahaan = companies.map((c) => c.nama);
       const cabangPerPerusahaan: Record<string, string[]> = {};
@@ -481,6 +552,10 @@ export function ExportDeviceButton({
       const totalBarisValidasiPenempatan = Math.max(
         MIN_ROWS_VALIDASI,
         dataRiwayat.riwayatPenempatan.length + 200,
+      );
+      const totalBarisValidasiStatus = Math.max(
+        MIN_ROWS_VALIDASI,
+        dataRiwayat.riwayatStatus.length + 200,
       );
 
       const { daftarJenis, adaMapJenis } = tambahSheetDaftarSpesifikasi(
@@ -509,7 +584,7 @@ export function ExportDeviceButton({
         ranges.rangeJenis,
         totalBarisValidasiData,
         "Jenis tidak dikenali",
-        "Jenis ini tidak ada di daftar. Anda tetap bisa melanjutkan bila memang sengaja.",
+        "Jenis ini tidak ada di daftar database. Pastikan sesuai dengan Master Jenis Device.",
       );
       terapkanValidasiList(
         sheetData,
@@ -518,7 +593,7 @@ export function ExportDeviceButton({
         formulaStatus,
         totalBarisValidasiData,
         "Status tidak dikenali",
-        "Status ini tidak ada di daftar. Kosongkan bila ingin memakai status Aktif (default).",
+        "Pilih status perangkat yang valid. Kosongkan bila ingin memakai default Aktif.",
       );
       terapkanValidasiList(
         sheetData,
@@ -547,7 +622,7 @@ export function ExportDeviceButton({
 
       if (adaMapJenis) {
         for (let baris = 2; baris <= 1 + totalBarisValidasiData; baris++) {
-          for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
+          for (let slot = 1; slot <= jumlahSlotSpek; slot++) {
             const idxNama = DEVICE_KOLOM_DASAR.length + (slot - 1) * 2 + 1;
             const kolomNama = kolomHuruf(idxNama);
             sheetData.getCell(`${kolomNama}${baris}`).dataValidation = {
@@ -586,6 +661,24 @@ export function ExportDeviceButton({
         adaRelasiCabang,
         totalBarisValidasiPenempatan,
       );
+      terapkanValidasiList(
+        sheetRiwayatStatus,
+        RIWAYAT_STATUS_KOLOM,
+        "Status Sebelumnya",
+        formulaStatus,
+        totalBarisValidasiStatus,
+        "Status tidak dikenali",
+        "Pilih status perangkat yang valid atau kosongkan agar diisi otomatis secara kronologis.",
+      );
+      terapkanValidasiList(
+        sheetRiwayatStatus,
+        RIWAYAT_STATUS_KOLOM,
+        "Status Baru",
+        formulaStatus,
+        totalBarisValidasiStatus,
+        "Status tidak dikenali",
+        "Pilih status perangkat yang valid dari daftar.",
+      );
 
       // Unduh file .xlsx
       const buffer = await workbook.xlsx.writeBuffer();
@@ -594,7 +687,7 @@ export function ExportDeviceButton({
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const today = new Date().toISOString().slice(0, 10);
+      const today = DATE_FORMATTER_WIB.format(new Date());
       const suffix = hasActiveFilter ? "filter-" : "";
 
       link.href = url;
@@ -606,7 +699,7 @@ export function ExportDeviceButton({
 
       onNotify?.(
         "success",
-        `Berhasil mengekspor ${filteredDevices.length} perangkat beserta riwayat pengguna & penempatan.`,
+        `Berhasil mengekspor ${filteredDevices.length} perangkat beserta riwayat pengguna, penempatan, & status.`,
       );
     } catch (err) {
       console.error("Gagal export devices:", err);

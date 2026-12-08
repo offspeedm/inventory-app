@@ -375,11 +375,17 @@ function addCoverSlide(
     margin: 0,
   });
 
+  const rek = metrics.rekonsiliasi;
+  const nettStr =
+    rek.ringkasan.nettPerubahan > 0
+      ? `+${rek.ringkasan.nettPerubahan}`
+      : String(rek.ringkasan.nettPerubahan);
+
   const rightCards = [
     {
       label: "Total Perangkat Aktif",
       value: `${metrics.usia.totalAktif.toLocaleString("id-ID")} unit`,
-      sub: `Rata-rata usia ${metrics.usia.rataRataUsiaTahun.toFixed(1)} tahun`,
+      sub: `Nett ${nettStr} vs ${rek.tahunSebelumnya} · usia ${metrics.usia.rataRataUsiaTahun.toFixed(1)} thn`,
     },
     {
       label: "Pengadaan Perangkat Baru",
@@ -507,17 +513,29 @@ function addRingkasanSlide(
     {
       label: "Total Aset Aktif",
       value: metrics.usia.totalAktif.toLocaleString("id-ID"),
-      subtext: `${metrics.usia.diAtas5Tahun} unit usia > 5 tahun`,
+      subtext: `${metrics.usia.diAtas5Tahun} unit > 5 thn · Selisih rek: ${metrics.rekonsiliasi.ringkasan.selisih === 0 ? "0" : metrics.rekonsiliasi.ringkasan.selisih > 0 ? `+${metrics.rekonsiliasi.ringkasan.selisih}` : metrics.rekonsiliasi.ringkasan.selisih}`,
       subColor:
-        metrics.usia.diAtas5Tahun > 0 ? theme.danger : theme.textMuted,
+        metrics.rekonsiliasi.ringkasan.selisih !== 0 ||
+        metrics.usia.diAtas5Tahun > 0
+          ? theme.danger
+          : theme.textMuted,
       stripeColor: "2563EB",
     },
     {
-      label: "Bermasalah (Baru)",
-      value: d.totalBermasalah.toLocaleString("id-ID"),
-      subtext: "Status Rusak / Perbaikan",
-      subColor: d.totalBermasalah > 0 ? theme.danger : theme.success,
-      stripeColor: d.totalBermasalah > 0 ? theme.danger : theme.success,
+      label: `Pengurangan Aset (${metrics.rekonsiliasi.tahun})`,
+      value:
+        metrics.rekonsiliasi.ringkasan.totalPengurangan > 0
+          ? `-${metrics.rekonsiliasi.ringkasan.totalPengurangan.toLocaleString("id-ID")}`
+          : "0",
+      subtext: `Rusak ${metrics.rekonsiliasi.ringkasan.rusak} · Hilang ${metrics.rekonsiliasi.ringkasan.hilang} · Lainnya ${metrics.rekonsiliasi.ringkasan.disposal}`,
+      subColor:
+        metrics.rekonsiliasi.ringkasan.totalPengurangan > 0
+          ? "EA580C"
+          : theme.success,
+      stripeColor:
+        metrics.rekonsiliasi.ringkasan.totalPengurangan > 0
+          ? "EA580C"
+          : theme.success,
     },
   ];
 
@@ -1149,9 +1167,15 @@ function addDaftarDeviceSlide(
             color:
               d.status === "Aktif"
                 ? theme.success
-                : d.status === "Rusak" || d.status === "Perbaikan"
-                  ? theme.danger
-                  : theme.textMuted,
+                : d.status === "Available"
+                  ? "0369A1"
+                  : d.status === "Perbaikan"
+                    ? "D97706"
+                    : d.status === "Dihibahkan"
+                      ? "7E22CE"
+                      : d.status === "Rusak" || d.status === "Hilang"
+                        ? theme.danger
+                        : theme.textMuted,
           },
         },
       ];
@@ -1434,6 +1458,370 @@ function addUsiaDeviceSlide(
       fontFace: FONT_MAIN,
       border: { type: "solid", pt: 0.5, color: theme.border },
       margin: [2, 4, 2, 4],
+    });
+  }
+}
+
+function addRekonsiliasiSlide(
+  pptx: PptxGenJS,
+  theme: PresentationTheme,
+  config: PresentationConfig,
+  metrics: PresentationMetrics,
+  slideNum: number,
+  totalSlides: number,
+  hasLogo: boolean,
+) {
+  const rek = metrics.rekonsiliasi;
+  const r = rek.ringkasan;
+  const fmtSign = (n: number) =>
+    n > 0 ? `+${n.toLocaleString("id-ID")}` : n.toLocaleString("id-ID");
+
+  const slide = createContentSlide(
+    pptx,
+    theme,
+    config,
+    metrics,
+    "Rekonsiliasi Aset Tahunan",
+    `Rekonsiliasi & Mutasi Perangkat (${rek.tahunSebelumnya} vs ${rek.tahun})`,
+    slideNum,
+    totalSlides,
+    hasLogo,
+  );
+
+  const cardW = 2.91;
+  const gap = 0.2;
+  const cards = [
+    {
+      label: `Saldo Awal (31 Des ${rek.tahunSebelumnya})`,
+      value: r.saldoAwal.toLocaleString("id-ID"),
+      subtext: `Unit aktif akhir tahun ${rek.tahunSebelumnya}`,
+      stripeColor: theme.primary,
+    },
+    {
+      label: "Pembelian Baru (+)",
+      value: `+${r.pembelian.toLocaleString("id-ID")}`,
+      subtext: `Pengadaan masuk tahun ${rek.tahun}`,
+      subColor: "2563EB",
+      stripeColor: "2563EB",
+    },
+    {
+      label: "Total Pengurangan (-)",
+      value:
+        r.totalPengurangan > 0
+          ? `-${r.totalPengurangan.toLocaleString("id-ID")}`
+          : "0",
+      subtext: `Rusak ${r.rusak} · Hilang ${r.hilang} · Lainnya ${r.disposal}`,
+      subColor: r.totalPengurangan > 0 ? "EA580C" : theme.success,
+      stripeColor: "EA580C",
+    },
+    {
+      label: `Saldo Akhir (31 Des ${rek.tahun})`,
+      value: `${r.saldoAkhirAktual.toLocaleString("id-ID")} (${fmtSign(r.nettPerubahan)})`,
+      subtext:
+        r.selisih === 0
+          ? "Selisih: 0 (Balance)"
+          : `Selisih: ${fmtSign(r.selisih)} (Perlu Audit)`,
+      subColor: r.selisih === 0 ? theme.success : theme.danger,
+      stripeColor: r.selisih === 0 ? theme.success : theme.danger,
+    },
+  ];
+
+  cards.forEach((c, idx) =>
+    addKpiCard(pptx, slide, theme, {
+      x: 0.55 + idx * (cardW + gap),
+      y: 1.18,
+      w: cardW,
+      h: 1.2,
+      ...c,
+    }),
+  );
+
+  // Main table card
+  slide.addShape(pptx.ShapeType.roundRect, {
+    x: 0.55,
+    y: 2.54,
+    w: 12.23,
+    h: 4.26,
+    rectRadius: 0.08,
+    fill: { color: theme.cardBg },
+    line: { color: theme.border, width: 0.75 },
+  });
+
+  slide.addText("Rincian Rekonsiliasi per Kategori Perangkat", {
+    x: 0.75,
+    y: 2.66,
+    w: 6.2,
+    h: 0.28,
+    fontFace: FONT_MAIN,
+    fontSize: 11,
+    bold: true,
+    color: theme.primary,
+    margin: 0,
+  });
+
+  slide.addText(
+    "Aktif: Aktif, Available, Perbaikan  ·  Disposal: Dihibahkan, Tidak dipakai, Non-Aktif",
+    {
+      x: 6.5,
+      y: 2.68,
+      w: 6.08,
+      h: 0.24,
+      fontFace: FONT_MAIN,
+      fontSize: 8,
+      color: theme.textMuted,
+      align: "right",
+      margin: 0,
+    },
+  );
+
+  const visibleRows = rek.perKategori.slice(0, 7);
+  if (visibleRows.length === 0) {
+    slide.addText(
+      `Belum ada data perangkat yang tercatat sampai 31 Desember ${rek.tahun}.`,
+      {
+        x: 0.75,
+        y: 4.4,
+        w: 11.83,
+        h: 0.4,
+        fontFace: FONT_MAIN,
+        fontSize: 11,
+        color: theme.textMuted,
+        align: "center",
+      },
+    );
+    return;
+  }
+
+  const hdr = (
+    txt: string,
+    align: "left" | "center" | "right" = "right",
+  ) => ({
+    text: txt,
+    options: {
+      bold: true,
+      fontSize: 8.5,
+      color: "FFFFFF",
+      fill: { color: theme.primary },
+      align,
+      valign: "middle" as const,
+    },
+  });
+
+  const rows: PptxGenJS.TableRow[] = [
+    [
+      hdr("Kategori", "left"),
+      hdr(`Saldo Awal (${rek.tahunSebelumnya})`),
+      hdr("Pembelian (+)"),
+      hdr("Rusak (-)"),
+      hdr("Hilang (-)"),
+      hdr("Disposal (-)"),
+      hdr(`Saldo Akhir (${rek.tahun})`),
+      hdr("Selisih", "center"),
+    ],
+    ...visibleRows.map((row, idx) => {
+      const bg = idx % 2 === 1 ? "F8FAFC" : "FFFFFF";
+      return [
+        {
+          text: truncateText(row.kategori, 28),
+          options: {
+            fontSize: 8.5,
+            bold: true,
+            fill: { color: bg },
+            color: theme.textDark,
+          },
+        },
+        {
+          text: String(row.saldoAwal),
+          options: {
+            fontSize: 8.5,
+            align: "right" as const,
+            fill: { color: bg },
+            color: theme.textDark,
+          },
+        },
+        {
+          text: row.pembelian > 0 ? `+${row.pembelian}` : "0",
+          options: {
+            fontSize: 8.5,
+            bold: row.pembelian > 0,
+            align: "right" as const,
+            fill: { color: bg },
+            color: row.pembelian > 0 ? "2563EB" : theme.textMuted,
+          },
+        },
+        {
+          text: row.rusak > 0 ? `-${row.rusak}` : "0",
+          options: {
+            fontSize: 8.5,
+            bold: row.rusak > 0,
+            align: "right" as const,
+            fill: { color: bg },
+            color: row.rusak > 0 ? "EA580C" : theme.textMuted,
+          },
+        },
+        {
+          text: row.hilang > 0 ? `-${row.hilang}` : "0",
+          options: {
+            fontSize: 8.5,
+            bold: row.hilang > 0,
+            align: "right" as const,
+            fill: { color: bg },
+            color: row.hilang > 0 ? theme.danger : theme.textMuted,
+          },
+        },
+        {
+          text: row.disposal > 0 ? `-${row.disposal}` : "0",
+          options: {
+            fontSize: 8.5,
+            bold: row.disposal > 0,
+            align: "right" as const,
+            fill: { color: bg },
+            color: row.disposal > 0 ? "7E22CE" : theme.textMuted,
+          },
+        },
+        {
+          text:
+            row.nettPerubahan !== 0
+              ? `${row.saldoAkhirAktual} (${fmtSign(row.nettPerubahan)})`
+              : String(row.saldoAkhirAktual),
+          options: {
+            fontSize: 8.5,
+            bold: true,
+            align: "right" as const,
+            fill: { color: bg },
+            color: theme.success,
+          },
+        },
+        {
+          text: fmtSign(row.selisih),
+          options: {
+            fontSize: 8.5,
+            bold: true,
+            align: "center" as const,
+            fill: { color: bg },
+            color: row.selisih === 0 ? theme.success : theme.danger,
+          },
+        },
+      ];
+    }),
+    // Total row
+    [
+      {
+        text: "TOTAL",
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          fill: { color: "F1F5F9" },
+          color: theme.textDark,
+        },
+      },
+      {
+        text: String(r.saldoAwal),
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "right" as const,
+          fill: { color: "F1F5F9" },
+          color: theme.textDark,
+        },
+      },
+      {
+        text: r.pembelian > 0 ? `+${r.pembelian}` : "0",
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "right" as const,
+          fill: { color: "F1F5F9" },
+          color: "2563EB",
+        },
+      },
+      {
+        text: r.rusak > 0 ? `-${r.rusak}` : "0",
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "right" as const,
+          fill: { color: "F1F5F9" },
+          color: "EA580C",
+        },
+      },
+      {
+        text: r.hilang > 0 ? `-${r.hilang}` : "0",
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "right" as const,
+          fill: { color: "F1F5F9" },
+          color: theme.danger,
+        },
+      },
+      {
+        text: r.disposal > 0 ? `-${r.disposal}` : "0",
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "right" as const,
+          fill: { color: "F1F5F9" },
+          color: "7E22CE",
+        },
+      },
+      {
+        text: `${r.saldoAkhirAktual} (${fmtSign(r.nettPerubahan)})`,
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "right" as const,
+          fill: { color: "F1F5F9" },
+          color: theme.success,
+        },
+      },
+      {
+        text: fmtSign(r.selisih),
+        options: {
+          fontSize: 8.5,
+          bold: true,
+          align: "center" as const,
+          fill: { color: "F1F5F9" },
+          color: r.selisih === 0 ? theme.success : theme.danger,
+        },
+      },
+    ],
+  ];
+
+  slide.addTable(rows, {
+    x: 0.75,
+    y: 3.02,
+    w: 11.83,
+    colW: [2.78, 1.3, 1.35, 1.15, 1.15, 1.35, 1.55, 1.2],
+    rowH: 0.36,
+    fontFace: FONT_MAIN,
+    border: { type: "solid", pt: 0.5, color: theme.border },
+    margin: [2, 5, 2, 5],
+  });
+
+  const sisaKategori = rek.perKategori.length - visibleRows.length;
+  const noteParts: string[] = [];
+  if (sisaKategori > 0) {
+    noteParts.push(
+      `Menampilkan ${visibleRows.length} kategori utama (+${sisaKategori} lainnya termasuk pada baris TOTAL).`,
+    );
+  }
+  if (r.tanpaTglBeliCount > 0) {
+    noteParts.push(
+      `Catatan: ${r.tanpaTglBeliCount} perangkat tanpa tanggal beli menggunakan fallback tanggal input sistem.`,
+    );
+  }
+  if (noteParts.length > 0) {
+    slide.addText(noteParts.join("  ·  "), {
+      x: 0.75,
+      y: 6.45,
+      w: 11.83,
+      h: 0.26,
+      fontFace: FONT_MAIN,
+      fontSize: 8.5,
+      italic: true,
+      color: r.tanpaTglBeliCount > 0 ? "B45309" : theme.textMuted,
+      margin: 0,
     });
   }
 }
@@ -1907,6 +2295,17 @@ export async function generateReportPptxBuffer(
         break;
       case "usia-device":
         addUsiaDeviceSlide(
+          pptx,
+          theme,
+          config,
+          metrics,
+          slideNum,
+          totalSlides,
+          hasLogo,
+        );
+        break;
+      case "rekonsiliasi":
+        addRekonsiliasiSlide(
           pptx,
           theme,
           config,

@@ -1,4 +1,4 @@
-// src/app/(dashboard)/import-data/import-data-view.tsx
+// src/app/(dashboard)/import/import-data-view.tsx
 "use client";
 
 import { useRef, useState } from "react";
@@ -20,6 +20,7 @@ import {
 } from "./actions";
 import { deviceFields } from "@/config/device-fields";
 import {
+  DEFAULT_DIVISI,
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
   STATUS_OPTIONS,
@@ -46,101 +47,137 @@ type TroubleshootTemplateReferensi = {
   daftarDivisi: string[];
   daftarPengguna: string[];
   daftarTeknisi: string[];
+  daftarPerangkat: string[];
 };
 
 const BIRU_HEADER = "FF2563EB";
 const BORDER_ABU = "FFD1D5DB";
 
-const JUMLAH_SLOT_SPESIFIKASI = 4;
-const STATUS_LIST = ["Aktif", "Rusak", "Perbaikan", "Tidak dipakai"];
-const DEFAULT_DIVISI_LIST = [
-  "Operational",
-  "Finance - Accounting",
-  "Admin - HR",
-  "Billing",
-  "IT-CI-BD",
-  "Sales",
-  "Management",
-  "Messenger",
-  "Others",
+const MIN_SLOT_SPESIFIKASI = 4;
+const MAX_SLOT_SPESIFIKASI = 12;
+const USER_ROLE_LIST = ["User", "Admin"];
+const USER_STATUS_LIST = ["Aktif", "Non-Aktif"];
+const DEVICE_STATUS_LIST = [
+  "Aktif",
+  "Available",
+  "Rusak",
+  "Perbaikan",
+  "Tidak dipakai",
+  "Hilang",
+  "Dihibahkan",
 ];
 const ROWS_VALIDASI = 999;
 
-type KolomTemplate = { header: string; width: number };
+type KolomTemplate = {
+  header: string;
+  width: number;
+  numFmt?: string;
+};
 
 // ===== Sheet "Data" — User =====
 const USER_KOLOM: KolomTemplate[] = [
   { header: "Nama Lengkap", width: 24 },
   { header: "Email", width: 28 },
-  { header: "No. Telepon", width: 16 },
+  { header: "Password", width: 18, numFmt: "@" },
+  { header: "No. Telepon", width: 16, numFmt: "@" },
+  { header: "Jabatan", width: 20 },
   { header: "Divisi", width: 22 },
+  { header: "Role", width: 14 },
+  { header: "Status", width: 14 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
 ];
 
 // ===== Sheet "Data" — Device =====
 const DEVICE_KOLOM_DASAR: KolomTemplate[] = [
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
   { header: "Nama Perangkat", width: 24 },
-  { header: "Jenis", width: 14 },
+  { header: "Jenis", width: 16 },
   { header: "Merk", width: 14 },
   { header: "Tipe/Model", width: 16 },
-  { header: "No. Seri", width: 14 },
-  { header: "Status", width: 14 },
-  { header: "Tanggal Beli", width: 14 },
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Status", width: 15 },
+  { header: "Tgl Efektif Status", width: 18, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Beli", width: 14, numFmt: "yyyy-mm-dd" },
   { header: "Harga Beli", width: 14 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
-  { header: "Tgl Mulai Penempatan", width: 18 },
+  { header: "Tgl Mulai Penempatan", width: 20, numFmt: "yyyy-mm-dd" },
   { header: "Pengguna", width: 20 },
-  { header: "Tgl Mulai Pengguna", width: 18 },
+  { header: "Tgl Mulai Pengguna", width: 18, numFmt: "yyyy-mm-dd" },
   { header: "Keterangan", width: 26 },
 ];
 
-function buatKolomSpesifikasi(): KolomTemplate[] {
+function hitungJumlahSlotSpesifikasi(
+  jenisSpesifikasiMap: Record<string, string[]>,
+): number {
+  const sumber =
+    Object.keys(jenisSpesifikasiMap).length > 0
+      ? jenisSpesifikasiMap
+      : deviceFields;
+  const maxSpek = Object.values(sumber).reduce(
+    (max, list) => Math.max(max, list.length),
+    0,
+  );
+  return Math.max(
+    MIN_SLOT_SPESIFIKASI,
+    Math.min(maxSpek, MAX_SLOT_SPESIFIKASI),
+  );
+}
+
+function buatKolomSpesifikasi(jumlahSlot: number): KolomTemplate[] {
   const kolom: KolomTemplate[] = [];
-  for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
+  for (let slot = 1; slot <= jumlahSlot; slot++) {
     kolom.push({ header: `Spesifikasi ${slot} (Nama)`, width: 18 });
     kolom.push({ header: `Spesifikasi ${slot} (Nilai)`, width: 16 });
   }
   return kolom;
 }
 
-const DEVICE_KOLOM: KolomTemplate[] = [
-  ...DEVICE_KOLOM_DASAR,
-  ...buatKolomSpesifikasi(),
-];
-
 // ===== Sheet "Riwayat Pengguna" =====
 const RIWAYAT_PENGGUNA_KOLOM: KolomTemplate[] = [
-  { header: "No. Seri", width: 14 },
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
   { header: "Nama Perangkat", width: 24 },
   { header: "Nama User", width: 22 },
-  { header: "Tanggal Mulai", width: 16 },
-  { header: "Tanggal Selesai", width: 16 },
+  { header: "Tanggal Mulai", width: 16, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Selesai", width: 16, numFmt: "yyyy-mm-dd" },
 ];
 
 // ===== Sheet "Riwayat Penempatan" =====
 const RIWAYAT_PENEMPATAN_KOLOM: KolomTemplate[] = [
-  { header: "No. Seri", width: 14 },
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
   { header: "Nama Perangkat", width: 24 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
-  { header: "Tanggal Mulai", width: 16 },
-  { header: "Tanggal Selesai", width: 16 },
+  { header: "Tanggal Mulai", width: 16, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Selesai", width: 16, numFmt: "yyyy-mm-dd" },
+];
+
+// ===== Sheet "Riwayat Status" =====
+const RIWAYAT_STATUS_KOLOM: KolomTemplate[] = [
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
+  { header: "Nama Perangkat", width: 24 },
+  { header: "Status Sebelumnya", width: 18 },
+  { header: "Status Baru", width: 18 },
+  { header: "Tanggal Efektif", width: 16, numFmt: "yyyy-mm-dd" },
+  { header: "Catatan", width: 30 },
 ];
 
 // ===== Sheet "Data" — Troubleshoot =====
 const TROUBLESHOOT_KOLOM: KolomTemplate[] = [
-  { header: "No. Tiket", width: 18 },
+  { header: "No. Tiket", width: 18, numFmt: "@" },
   { header: "Judul", width: 28 },
   { header: "Kategori", width: 18 },
   { header: "Urgency", width: 24 },
   { header: "Status", width: 16 },
-  { header: "Tanggal Lapor", width: 15 },
-  { header: "Tanggal Selesai", width: 15 },
+  { header: "Tanggal Lapor", width: 15, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Selesai", width: 15, numFmt: "yyyy-mm-dd" },
   { header: "Pelapor", width: 20 },
   { header: "User Terkendala", width: 20 },
-  { header: "Perangkat", width: 22 },
+  { header: "Perangkat", width: 30, numFmt: "@" },
   { header: "Divisi", width: 20 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
@@ -159,6 +196,12 @@ function tambahSheet(
   const sheet = workbook.addWorksheet(namaSheet);
   sheet.columns = kolom.map((k) => ({ header: k.header, width: k.width }));
 
+  kolom.forEach((k, idx) => {
+    if (k.numFmt) {
+      sheet.getColumn(idx + 1).numFmt = k.numFmt;
+    }
+  });
+
   const headerRow = sheet.getRow(1);
   headerRow.eachCell((cell) => {
     cell.fill = {
@@ -168,6 +211,7 @@ function tambahSheet(
     };
     cell.font = { color: { argb: "FFFFFFFF" }, bold: true, size: 11 };
     cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.numFmt = "@";
     cell.border = {
       top: { style: "thin", color: { argb: BORDER_ABU } },
       bottom: { style: "thin", color: { argb: BORDER_ABU } },
@@ -290,6 +334,7 @@ function tambahSheetReferensiMaster(
     divisi?: string[];
     pengguna?: string[];
     teknisi?: string[];
+    perangkat?: string[];
     kategori?: readonly string[];
   },
 ): {
@@ -298,6 +343,7 @@ function tambahSheetReferensiMaster(
   formulaDivisi: string | null;
   rangePengguna: string | null;
   rangeTeknisi: string | null;
+  rangePerangkat: string | null;
   formulaKategori: string | null;
 } {
   const sheet = workbook.addWorksheet("Referensi", { state: "hidden" });
@@ -326,8 +372,9 @@ function tambahSheetReferensiMaster(
 
   let formulaDivisi: string | null = null;
   if (data.divisi && data.divisi.length > 0) {
+    const adaKoma = data.divisi.some((d) => d.includes(","));
     const inline = data.divisi.join(",");
-    if (inline.length <= 240) {
+    if (!adaKoma && inline.length <= 240) {
       formulaDivisi = `"${inline}"`;
     } else {
       formulaDivisi = daftarkanRange("Divisi", "Ref_Divisi", data.divisi);
@@ -336,8 +383,9 @@ function tambahSheetReferensiMaster(
 
   let formulaKategori: string | null = null;
   if (data.kategori && data.kategori.length > 0) {
+    const adaKoma = data.kategori.some((k) => k.includes(","));
     const inline = data.kategori.join(",");
-    if (inline.length <= 240) {
+    if (!adaKoma && inline.length <= 240) {
       formulaKategori = `"${inline}"`;
     } else {
       formulaKategori = daftarkanRange(
@@ -358,6 +406,11 @@ function tambahSheetReferensiMaster(
     formulaDivisi,
     rangePengguna: daftarkanRange("Pengguna", "Ref_Pengguna", data.pengguna),
     rangeTeknisi: daftarkanRange("Teknisi", "Ref_Teknisi", data.teknisi),
+    rangePerangkat: daftarkanRange(
+      "Perangkat",
+      "Ref_Perangkat",
+      data.perangkat,
+    ),
     formulaKategori,
   };
 }
@@ -427,6 +480,9 @@ function tambahDropdownUser(
   },
   adaRelasiCabang: boolean,
 ) {
+  const formulaRole = `"${USER_ROLE_LIST.join(",")}"`;
+  const formulaStatus = `"${USER_STATUS_LIST.join(",")}"`;
+
   terapkanValidasiList(
     sheetData,
     USER_KOLOM,
@@ -434,6 +490,24 @@ function tambahDropdownUser(
     ranges.formulaDivisi,
     "Divisi tidak dikenali",
     "Divisi ini tidak ada di daftar standar. Anda tetap bisa melanjutkan bila memang sengaja.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    USER_KOLOM,
+    "Role",
+    formulaRole,
+    "Role tidak valid",
+    "Pilih User atau Admin. Kosongkan bila ingin memakai default User.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    USER_KOLOM,
+    "Status",
+    formulaStatus,
+    "Status tidak valid",
+    "Pilih Aktif atau Non-Aktif. Kosongkan bila ingin memakai default Aktif.",
   );
 
   terapkanValidasiList(
@@ -452,6 +526,8 @@ function tambahDropdownDevice(
   sheetData: ExcelJS.Worksheet,
   sheetRiwayatPengguna: ExcelJS.Worksheet,
   sheetRiwayatPenempatan: ExcelJS.Worksheet,
+  sheetRiwayatStatus: ExcelJS.Worksheet,
+  jumlahSlotSpek: number,
   ranges: {
     rangeJenis: string | null;
     rangePerusahaan: string | null;
@@ -463,7 +539,7 @@ function tambahDropdownDevice(
   const idxJenis =
     DEVICE_KOLOM_DASAR.findIndex((k) => k.header === "Jenis") + 1;
   const kolomJenis = kolomHuruf(idxJenis);
-  const formulaStatus = `"${STATUS_LIST.join(",")}"`;
+  const formulaStatus = `"${DEVICE_STATUS_LIST.join(",")}"`;
 
   terapkanValidasiList(
     sheetData,
@@ -471,7 +547,7 @@ function tambahDropdownDevice(
     "Jenis",
     ranges.rangeJenis,
     "Jenis tidak dikenali",
-    "Jenis ini tidak ada di daftar. Anda tetap bisa melanjutkan bila memang sengaja.",
+    "Jenis ini tidak ada di daftar database. Pastikan sesuai dengan Master Jenis Device.",
   );
 
   terapkanValidasiList(
@@ -480,7 +556,7 @@ function tambahDropdownDevice(
     "Status",
     formulaStatus,
     "Status tidak dikenali",
-    "Status ini tidak ada di daftar. Kosongkan bila ingin memakai status Aktif (default).",
+    "Pilih status perangkat yang valid. Kosongkan bila ingin memakai default Aktif.",
   );
 
   terapkanValidasiList(
@@ -509,7 +585,7 @@ function tambahDropdownDevice(
 
   if (adaMapJenis) {
     for (let baris = 2; baris <= 1 + ROWS_VALIDASI; baris++) {
-      for (let slot = 1; slot <= JUMLAH_SLOT_SPESIFIKASI; slot++) {
+      for (let slot = 1; slot <= jumlahSlotSpek; slot++) {
         const idxNama = DEVICE_KOLOM_DASAR.length + (slot - 1) * 2 + 1;
         const kolomNama = kolomHuruf(idxNama);
         sheetData.getCell(`${kolomNama}${baris}`).dataValidation = {
@@ -547,6 +623,24 @@ function tambahDropdownDevice(
     RIWAYAT_PENEMPATAN_KOLOM,
     adaRelasiCabang,
   );
+
+  terapkanValidasiList(
+    sheetRiwayatStatus,
+    RIWAYAT_STATUS_KOLOM,
+    "Status Sebelumnya",
+    formulaStatus,
+    "Status tidak dikenali",
+    "Pilih status perangkat yang valid atau kosongkan agar diisi otomatis secara kronologis.",
+  );
+
+  terapkanValidasiList(
+    sheetRiwayatStatus,
+    RIWAYAT_STATUS_KOLOM,
+    "Status Baru",
+    formulaStatus,
+    "Status tidak dikenali",
+    "Pilih status perangkat yang valid dari daftar.",
+  );
 }
 
 function tambahDropdownTroubleshoot(
@@ -557,6 +651,7 @@ function tambahDropdownTroubleshoot(
     rangePerusahaan: string | null;
     rangePengguna: string | null;
     rangeTeknisi: string | null;
+    rangePerangkat: string | null;
   },
   adaRelasiCabang: boolean,
 ) {
@@ -606,6 +701,15 @@ function tambahDropdownTroubleshoot(
     ranges.rangePengguna,
     "User tidak dikenali",
     "User ini tidak ada di daftar user aktif.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    TROUBLESHOOT_KOLOM,
+    "Perangkat",
+    ranges.rangePerangkat,
+    "Perangkat tidak ada di dropdown",
+    "Pilih perangkat dari daftar, atau ketik No. Seri / Kode Inventaris / Nama Perangkat secara manual.",
   );
 
   terapkanValidasiList(
@@ -668,7 +772,7 @@ async function unduhTemplateUser(ref: UserTemplateReferensi) {
   const ranges = tambahSheetReferensiMaster(workbook, {
     perusahaan: ref.daftarPerusahaan,
     divisi:
-      ref.daftarDivisi.length > 0 ? ref.daftarDivisi : DEFAULT_DIVISI_LIST,
+      ref.daftarDivisi.length > 0 ? ref.daftarDivisi : [...DEFAULT_DIVISI],
   });
 
   tambahDropdownUser(sheetData, ranges, adaRelasiCabang);
@@ -678,7 +782,13 @@ async function unduhTemplateUser(ref: UserTemplateReferensi) {
 
 async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
   const workbook = new ExcelJS.Workbook();
-  const sheetData = tambahSheet(workbook, "Data", DEVICE_KOLOM);
+  const jumlahSlotSpek = hitungJumlahSlotSpesifikasi(ref.jenisSpesifikasiMap);
+  const kolomDevice: KolomTemplate[] = [
+    ...DEVICE_KOLOM_DASAR,
+    ...buatKolomSpesifikasi(jumlahSlotSpek),
+  ];
+
+  const sheetData = tambahSheet(workbook, "Data", kolomDevice);
   const sheetRiwayatPengguna = tambahSheet(
     workbook,
     "Riwayat Pengguna",
@@ -688,6 +798,11 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
     workbook,
     "Riwayat Penempatan",
     RIWAYAT_PENEMPATAN_KOLOM,
+  );
+  const sheetRiwayatStatus = tambahSheet(
+    workbook,
+    "Riwayat Status",
+    RIWAYAT_STATUS_KOLOM,
   );
 
   const { daftarJenis, adaMapJenis } = tambahSheetDaftarSpesifikasi(
@@ -708,6 +823,8 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
     sheetData,
     sheetRiwayatPengguna,
     sheetRiwayatPenempatan,
+    sheetRiwayatStatus,
+    jumlahSlotSpek,
     ranges,
     adaRelasiCabang,
     adaMapJenis,
@@ -727,9 +844,10 @@ async function unduhTemplateTroubleshoot(ref: TroubleshootTemplateReferensi) {
   const ranges = tambahSheetReferensiMaster(workbook, {
     perusahaan: ref.daftarPerusahaan,
     divisi:
-      ref.daftarDivisi.length > 0 ? ref.daftarDivisi : DEFAULT_DIVISI_LIST,
+      ref.daftarDivisi.length > 0 ? ref.daftarDivisi : [...DEFAULT_DIVISI],
     pengguna: ref.daftarPengguna,
     teknisi: ref.daftarTeknisi,
+    perangkat: ref.daftarPerangkat,
     kategori: KATEGORI_MASALAH,
   });
 
@@ -810,11 +928,14 @@ export function ImportDataView({
   jenisSpesifikasiMap = {},
   daftarPerusahaan = [],
   cabangPerPerusahaan = {},
-  daftarDivisi = DEFAULT_DIVISI_LIST,
+  daftarDivisi = [...DEFAULT_DIVISI],
   daftarPengguna = [],
   daftarTeknisi = [],
+  daftarPerangkat = [],
   userDropdownDibatalkan = false,
   batasMaksimalUser = 1000,
+  perangkatDropdownDibatalkan = false,
+  batasMaksimalPerangkat = 1000,
 }: {
   jenisSpesifikasiMap?: Record<string, string[]>;
   daftarPerusahaan?: string[];
@@ -822,8 +943,11 @@ export function ImportDataView({
   daftarDivisi?: string[];
   daftarPengguna?: string[];
   daftarTeknisi?: string[];
+  daftarPerangkat?: string[];
   userDropdownDibatalkan?: boolean;
   batasMaksimalUser?: number;
+  perangkatDropdownDibatalkan?: boolean;
+  batasMaksimalPerangkat?: number;
 }) {
   const [tab, setTab] = useState<Tab>("user");
   const [file, setFile] = useState<File | null>(null);
@@ -831,6 +955,8 @@ export function ImportDataView({
   const [hasil, setHasil] = useState<HasilImport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const jumlahSlotSpek = hitungJumlahSlotSpesifikasi(jenisSpesifikasiMap);
 
   function gantiTab(next: Tab) {
     setTab(next);
@@ -891,10 +1017,18 @@ export function ImportDataView({
         const rowsRiwayatPenempatan = bacaSheetRows(
           workbook.getWorksheet("Riwayat Penempatan"),
         );
+        const rowsRiwayatStatus = bacaSheetRows(
+          workbook.getWorksheet("Riwayat Status"),
+        );
 
-        if (rowsDevice.length === 0) {
+        if (
+          rowsDevice.length === 0 &&
+          rowsRiwayatPengguna.length === 0 &&
+          rowsRiwayatPenempatan.length === 0 &&
+          rowsRiwayatStatus.length === 0
+        ) {
           setError(
-            "File tidak berisi data. Pastikan data diisi pada sheet Data.",
+            "File tidak berisi data. Isi data pada sheet Data atau salah satu sheet Riwayat.",
           );
           setProcessing(false);
           return;
@@ -904,6 +1038,7 @@ export function ImportDataView({
           devices: rowsDevice as never,
           riwayatPengguna: rowsRiwayatPengguna as never,
           riwayatPenempatan: rowsRiwayatPenempatan as never,
+          riwayatStatus: rowsRiwayatStatus as never,
         });
         setHasil(result);
       } else {
@@ -1000,10 +1135,12 @@ export function ImportDataView({
 
         {tab === "user" && (
           <p className="mb-3 text-sm text-slate-500">
-            Unduh template Excel, lalu langsung isi data user pada sheet{" "}
+            Unduh template Excel, lalu isi data user pada sheet{" "}
             <span className="font-medium text-slate-700">Data</span> sebelum
             diunggah. Kolom{" "}
             <span className="font-medium text-slate-700">Divisi</span>,{" "}
+            <span className="font-medium text-slate-700">Role</span>,{" "}
+            <span className="font-medium text-slate-700">Status</span>,{" "}
             <span className="font-medium text-slate-700">Perusahaan</span>, dan{" "}
             <span className="font-medium text-slate-700">Cabang</span> sudah
             berbentuk dropdown (pilihan Cabang otomatis mengikuti Perusahaan
@@ -1014,22 +1151,26 @@ export function ImportDataView({
         {tab === "device" && (
           <div className="mb-3 space-y-2 text-sm text-slate-500">
             <p>
-              Template berisi 3 sheet:{" "}
+              Template berisi 4 sheet:{" "}
               <span className="font-medium text-slate-700">Data</span> (kondisi
               perangkat saat ini + spesifikasi),{" "}
               <span className="font-medium text-slate-700">
                 Riwayat Pengguna
               </span>{" "}
-              (histori pengguna sebelumnya), dan{" "}
+              (histori pengguna sebelumnya),{" "}
               <span className="font-medium text-slate-700">
                 Riwayat Penempatan
               </span>{" "}
-              (histori lokasi sebelumnya). Sheet Riwayat boleh dikosongkan bila
-              perangkat memang belum pernah berpindah.
+              (histori lokasi sebelumnya), dan{" "}
+              <span className="font-medium text-slate-700">Riwayat Status</span>{" "}
+              (histori perubahan status perangkat untuk Rekonsiliasi Tahunan).
+              Sheet Riwayat bersifat opsional dan juga dapat dipakai sendiri
+              untuk menambah histori perangkat yang sudah terdaftar.
             </p>
             <p>
               Kolom <span className="font-medium text-slate-700">Jenis</span>,{" "}
-              <span className="font-medium text-slate-700">Status</span>,{" "}
+              <span className="font-medium text-slate-700">Status</span> (7
+              status aktif/non-aktif terbaru),{" "}
               <span className="font-medium text-slate-700">Perusahaan</span>,{" "}
               <span className="font-medium text-slate-700">Cabang</span>
               {!userDropdownDibatalkan && (
@@ -1040,12 +1181,13 @@ export function ImportDataView({
               )}{" "}
               sudah berbentuk dropdown dari database. Kolom{" "}
               <span className="font-medium text-slate-700">Cabang</span>{" "}
-              otomatis menyesuaikan Perusahaan pada baris yang sama, dan{" "}
+              otomatis menyesuaikan Perusahaan, dan{" "}
               <span className="font-medium text-slate-700">
                 Spesifikasi (Nama)
               </span>{" "}
-              otomatis menyesuaikan Jenis pada baris yang sama. Dropdown
-              tersedia untuk 999 baris pertama.
+              otomatis menyesuaikan Jenis perangkat sesuai konfigurasi Master
+              Jenis Device di database. Dropdown tersedia untuk 999 baris
+              pertama.
             </p>
             {userDropdownDibatalkan && (
               <p className="text-xs text-amber-700">
@@ -1061,14 +1203,13 @@ export function ImportDataView({
         {tab === "troubleshoot" && (
           <div className="mb-3 space-y-2 text-sm text-slate-500">
             <p>
-              Unduh template Excel, lalu langsung isi riwayat atau laporan tiket
-              pada sheet{" "}
-              <span className="font-medium text-slate-700">Data</span> sebelum
-              diunggah. Jika{" "}
+              Unduh template Excel, lalu isi laporan atau riwayat tiket pada
+              sheet <span className="font-medium text-slate-700">Data</span>{" "}
+              sebelum diunggah. Jika{" "}
               <span className="font-medium text-slate-700">No. Tiket</span>{" "}
               dikosongkan, sistem akan membuatkannya otomatis dengan format{" "}
               <span className="font-medium text-slate-700">
-                TKT-TANGGAL-URUT
+                TKT-YYYYMMDD-URUT
               </span>
               .
             </p>
@@ -1076,12 +1217,35 @@ export function ImportDataView({
               Kolom <span className="font-medium text-slate-700">Kategori</span>
               , <span className="font-medium text-slate-700">Urgency</span>,{" "}
               <span className="font-medium text-slate-700">Status</span>,{" "}
+              {!userDropdownDibatalkan && (
+                <>
+                  <span className="font-medium text-slate-700">Pelapor</span>,{" "}
+                  <span className="font-medium text-slate-700">
+                    User Terkendala
+                  </span>
+                  ,{" "}
+                </>
+              )}
+              {!perangkatDropdownDibatalkan && (
+                <>
+                  <span className="font-medium text-slate-700">Perangkat</span>
+                  ,{" "}
+                </>
+              )}
               <span className="font-medium text-slate-700">Divisi</span>,{" "}
               <span className="font-medium text-slate-700">Perusahaan</span>,{" "}
               <span className="font-medium text-slate-700">Cabang</span>, dan{" "}
               <span className="font-medium text-slate-700">Teknisi</span> sudah
               berbentuk dropdown dari database.
             </p>
+            {perangkatDropdownDibatalkan && (
+              <p className="text-xs text-amber-700">
+                Catatan: Dropdown kolom Perangkat dibatalkan otomatis karena
+                jumlah perangkat melebihi {batasMaksimalPerangkat} data. Silakan
+                ketik No. Seri, Kode Inventaris, atau Nama Perangkat secara
+                manual.
+              </p>
+            )}
           </div>
         )}
 
@@ -1108,6 +1272,7 @@ export function ImportDataView({
                 daftarDivisi,
                 daftarPengguna,
                 daftarTeknisi,
+                daftarPerangkat,
               });
             }
           }}
@@ -1132,19 +1297,32 @@ export function ImportDataView({
           <ul className="space-y-1.5 text-sm text-slate-500">
             <li>
               <span className="font-medium text-slate-700">Nama Lengkap</span> —
-              wajib diisi
+              wajib diisi, harus unik
             </li>
             <li>
               <span className="font-medium text-slate-700">Email</span> —
-              opsional, harus unik
+              opsional, format email valid &amp; unik (disimpan huruf kecil)
             </li>
             <li>
-              <span className="font-medium text-slate-700">No. Telepon</span> —
-              opsional, bebas
+              <span className="font-medium text-slate-700">Password</span> —
+              opsional, minimal 6 karakter (di-enkripsi otomatis saat disimpan;
+              kosongkan bila user tidak butuh akses login)
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">
+                No. Telepon, Jabatan
+              </span>{" "}
+              — opsional, teks bebas
             </li>
             <li>
               <span className="font-medium text-slate-700">Divisi</span> —
-              opsional, sudah berbentuk dropdown
+              opsional, dropdown dari daftar divisi
+            </li>
+            <li>
+              <span className="font-medium text-slate-700">Role, Status</span> —
+              opsional, dropdown (Role default &quot;User&quot;, pilihan: User /
+              Admin; Status default &quot;Aktif&quot;, pilihan: Aktif /
+              Non-Aktif)
             </li>
             <li>
               <span className="font-medium text-slate-700">
@@ -1165,32 +1343,47 @@ export function ImportDataView({
               <ul className="space-y-1.5">
                 <li>
                   <span className="font-medium text-slate-700">
+                    Kode Inventaris
+                  </span>{" "}
+                  — opsional, unik; jika dikosongkan otomatis dibuat sistem
+                  sesuai Jenis, Perusahaan, dan Tahun Beli
+                </li>
+                <li>
+                  <span className="font-medium text-slate-700">
                     Nama Perangkat
                   </span>{" "}
-                  — wajib diisi
+                  — wajib diisi, harus unik
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
                     Jenis, Status
                   </span>{" "}
-                  — opsional, sudah berbentuk dropdown di kolom Excel-nya
-                  (Status default &quot;Aktif&quot; bila dikosongkan)
+                  — opsional, dropdown (Status default &quot;Aktif&quot;;
+                  pilihan: {DEVICE_STATUS_LIST.join(", ")})
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
                     Merk, Tipe/Model, No. Seri, Keterangan
                   </span>{" "}
-                  — opsional, bebas
+                  — opsional, teks bebas (No. Seri harus unik bila diisi)
+                </li>
+                <li>
+                  <span className="font-medium text-slate-700">
+                    Tgl Efektif Status
+                  </span>{" "}
+                  — opsional, format YYYY-MM-DD (tanggal mulai berlakunya status
+                  saat ini, mis. tanggal rusak/hibah untuk Rekonsiliasi Tahunan;
+                  jika kosong mengikuti Tanggal Beli atau hari ini)
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
                     Tanggal Beli
                   </span>{" "}
-                  — opsional, format YYYY-MM-DD
+                  — opsional, format YYYY-MM-DD (juga mendukung DD/MM/YYYY)
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">Harga Beli</span>{" "}
-                  — opsional, angka saja
+                  — opsional, angka saja (tanpa huruf)
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
@@ -1212,16 +1405,16 @@ export function ImportDataView({
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
-                    Spesifikasi 1-4 (Nama) &amp; (Nilai)
+                    Spesifikasi 1-{jumlahSlotSpek} (Nama) &amp; (Nilai)
                   </span>{" "}
-                  — opsional, 4 pasang kolom untuk spesifikasi teknis. Kolom{" "}
+                  — opsional, {jumlahSlotSpek} pasang kolom untuk spesifikasi
+                  teknis. Kolom{" "}
                   <span className="font-medium text-slate-700">(Nama)</span>{" "}
                   berupa dropdown yang{" "}
                   <span className="italic">otomatis menyesuaikan</span> pilihan
                   Jenis pada baris yang sama; kolom{" "}
                   <span className="font-medium text-slate-700">(Nilai)</span>{" "}
-                  tetap bebas diisi teks, contoh Nama=&quot;RAM&quot;
-                  Nilai=&quot;8GB&quot;. Kosongkan pasangan yang tidak dipakai
+                  tetap bebas diisi teks. Kosongkan pasangan yang tidak dipakai
                 </li>
               </ul>
             </div>
@@ -1231,13 +1424,11 @@ export function ImportDataView({
               </p>
               <ul className="space-y-1.5">
                 <li>
-                  <span className="font-medium text-slate-700">No. Seri</span>{" "}
-                  atau{" "}
                   <span className="font-medium text-slate-700">
-                    Nama Perangkat
+                    No. Seri, Kode Inventaris, atau Nama Perangkat
                   </span>{" "}
-                  — salah satu wajib diisi, untuk mencocokkan ke perangkat pada
-                  sheet Data
+                  — salah satu wajib diisi untuk mencocokkan perangkat pada
+                  sheet Data atau database
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">Nama User</span>{" "}
@@ -1245,15 +1436,9 @@ export function ImportDataView({
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
-                    Tanggal Mulai
+                    Tanggal Mulai, Tanggal Selesai
                   </span>{" "}
-                  — wajib diisi, format YYYY-MM-DD
-                </li>
-                <li>
-                  <span className="font-medium text-slate-700">
-                    Tanggal Selesai
-                  </span>{" "}
-                  — opsional, format YYYY-MM-DD
+                  — Tanggal Mulai wajib (YYYY-MM-DD), Tanggal Selesai opsional
                 </li>
               </ul>
             </div>
@@ -1263,28 +1448,49 @@ export function ImportDataView({
               </p>
               <ul className="space-y-1.5">
                 <li>
-                  <span className="font-medium text-slate-700">No. Seri</span>{" "}
-                  atau{" "}
                   <span className="font-medium text-slate-700">
-                    Nama Perangkat
+                    No. Seri, Kode Inventaris, atau Nama Perangkat
                   </span>{" "}
                   — salah satu wajib diisi
                 </li>
                 <li>
-                  <span className="font-medium text-slate-700">Perusahaan</span>{" "}
-                  — wajib diisi;{" "}
-                  <span className="font-medium text-slate-700">Cabang</span>{" "}
-                  opsional (dropdown menyesuaikan Perusahaan)
+                  <span className="font-medium text-slate-700">
+                    Perusahaan, Cabang
+                  </span>{" "}
+                  — Perusahaan wajib diisi; Cabang opsional (dropdown
+                  menyesuaikan Perusahaan)
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
-                    Tanggal Mulai
+                    Tanggal Mulai, Tanggal Selesai
                   </span>{" "}
-                  — wajib diisi;{" "}
+                  — Tanggal Mulai wajib (YYYY-MM-DD), Tanggal Selesai opsional
+                </li>
+              </ul>
+            </div>
+            <div>
+              <p className="mb-1 font-semibold text-slate-700">
+                Sheet &quot;Riwayat Status&quot; (opsional)
+              </p>
+              <ul className="space-y-1.5">
+                <li>
                   <span className="font-medium text-slate-700">
-                    Tanggal Selesai
+                    No. Seri, Kode Inventaris, atau Nama Perangkat
                   </span>{" "}
-                  — opsional
+                  — salah satu wajib diisi untuk mencocokkan perangkat
+                </li>
+                <li>
+                  <span className="font-medium text-slate-700">
+                    Status Sebelumnya, Status Baru
+                  </span>{" "}
+                  — Status Baru wajib (dropdown 7 status); Status Sebelumnya
+                  opsional (otomatis menyambung kronologis bila dikosongkan)
+                </li>
+                <li>
+                  <span className="font-medium text-slate-700">
+                    Tanggal Efektif, Catatan
+                  </span>{" "}
+                  — Tanggal Efektif wajib (YYYY-MM-DD); Catatan opsional
                 </li>
               </ul>
             </div>
@@ -1307,25 +1513,32 @@ export function ImportDataView({
                 Kategori, Urgency, Status
               </span>{" "}
               — opsional, sudah berbentuk dropdown (Urgency default
-              &quot;Mengganggu pekerjaan&quot;, Status default &quot;Baru&quot;)
+              &quot;Mengganggu pekerjaan&quot;, Status default &quot;Baru&quot;;
+              jika Tanggal Selesai diisi, Status otomatis menjadi
+              &quot;Selesai&quot;)
             </li>
             <li>
               <span className="font-medium text-slate-700">
                 Tanggal Lapor, Tanggal Selesai
               </span>{" "}
-              — opsional, format YYYY-MM-DD (Tanggal Lapor default hari ini)
+              — opsional, format tanggal saja YYYY-MM-DD (WIB; Tanggal Lapor
+              default hari ini)
             </li>
             <li>
               <span className="font-medium text-slate-700">
                 Pelapor, User Terkendala
               </span>{" "}
-              — opsional, nama user terdaftar; jika User Terkendala diisi dan
-              Divisi/Perusahaan/Cabang dikosongkan, otomatis mengikuti profil
-              user tersebut
+              — opsional, dropdown nama user aktif; jika
+              Divisi/Perusahaan/Cabang dikosongkan, otomatis mengikuti Perangkat
+              / User Terkendala / Pelapor
             </li>
             <li>
               <span className="font-medium text-slate-700">Perangkat</span> —
-              opsional, isi dengan{" "}
+              opsional, pilih dari dropdown (format{" "}
+              <span className="font-medium text-slate-700">
+                Nama Perangkat [Kode]
+              </span>
+              ) atau ketik{" "}
               <span className="font-medium text-slate-700">No. Seri</span>,{" "}
               <span className="font-medium text-slate-700">
                 Kode Inventaris

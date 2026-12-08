@@ -6,13 +6,15 @@ import type {
   Breakdown,
   DeviceBaruItem,
   LaporanDevice,
+  LaporanRekonsiliasi,
   LaporanTiket,
+  ReconciliationSummary,
   RingkasanDevice,
   RingkasanTiket,
   TrenBulanan,
 } from "@/app/(dashboard)/report/actions";
 
-export type { Breakdown, TrenBulanan };
+export type { Breakdown, ReconciliationSummary, TrenBulanan };
 
 export type SlideId =
   | "cover"
@@ -21,6 +23,7 @@ export type SlideId =
   | "distribusi-device"
   | "daftar-device"
   | "usia-device"
+  | "rekonsiliasi"
   | "tren-tiket"
   | "distribusi-tiket"
   | "kesimpulan";
@@ -167,6 +170,12 @@ export const SLIDE_CATALOG: {
     desc: "Sebaran usia perangkat aktif & prioritas ganti",
   },
   {
+    id: "rekonsiliasi",
+    label: "Rekonsiliasi & Mutasi Aset",
+    shortLabel: "Rekonsiliasi",
+    desc: "Saldo awal vs akhir tahun, pembelian & pengurangan status",
+  },
+  {
     id: "tren-tiket",
     label: "Ringkasan & Tren Tiket",
     shortLabel: "Tren Tiket",
@@ -247,6 +256,28 @@ export type TopTicketRow = {
   teknisi: string;
 };
 
+export type PresentationReconciliationRow = {
+  kategori: string;
+  saldoAwal: number;
+  pembelian: number;
+  rusak: number;
+  hilang: number;
+  disposal: number;
+  totalPengurangan: number;
+  saldoAkhirSeharusnya: number;
+  saldoAkhirAktual: number;
+  nettPerubahan: number;
+  selisih: number;
+};
+
+export type PresentationReconciliation = {
+  tahun: number;
+  tahunSebelumnya: number;
+  isTahunBerjalan: boolean;
+  ringkasan: ReconciliationSummary;
+  perKategori: PresentationReconciliationRow[];
+};
+
 export type PresentationMetrics = {
   startDate: string;
   endDate: string;
@@ -274,6 +305,7 @@ export type PresentationMetrics = {
     brackets: AgeBracketItem[];
     topTertua: OldestDeviceItem[];
   };
+  rekonsiliasi: PresentationReconciliation;
   tiket: {
     ringkasan: RingkasanTiket;
     ringkasanSebelumnya: RingkasanTiket | null;
@@ -390,6 +422,7 @@ export function buildPresentationMetrics({
   dataDevices,
   dataTiket,
   dataUsiaDevices,
+  dataRekonsiliasi,
 }: {
   startDate: string;
   endDate: string;
@@ -398,6 +431,7 @@ export function buildPresentationMetrics({
   dataDevices: LaporanDevice;
   dataTiket: LaporanTiket;
   dataUsiaDevices: DeviceBaruItem[];
+  dataRekonsiliasi: LaporanRekonsiliasi;
 }): PresentationMetrics {
   const periodeLabel = `${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)}`;
   const tanggalBuat = fmtTanggalSingkat(new Date());
@@ -563,6 +597,22 @@ export function buildPresentationMetrics({
     teknisi: t.teknisi,
   }));
 
+  const rekRingkasan = dataRekonsiliasi.ringkasan;
+  const rekPerKategori: PresentationReconciliationRow[] =
+    dataRekonsiliasi.perKategori.map((row) => ({
+      kategori: row.kategori,
+      saldoAwal: row.saldoAwal,
+      pembelian: row.pembelian,
+      rusak: row.rusak,
+      hilang: row.hilang,
+      disposal: row.disposal,
+      totalPengurangan: row.totalPengurangan,
+      saldoAkhirSeharusnya: row.saldoAkhirSeharusnya,
+      saldoAkhirAktual: row.saldoAkhirAktual,
+      nettPerubahan: row.nettPerubahan,
+      selisih: row.selisih,
+    }));
+
   // Auto-generate insight eksekutif berdasarkan data aktual
   const autoInsights: string[] = [];
 
@@ -574,6 +624,14 @@ export function buildPresentationMetrics({
   const topJenis = dataDevices.perJenis[0];
   autoInsights.push(
     `Pengadaan periode ${periodeLabel} mencatat ${dataDevices.ringkasan.totalPerangkatBaru} perangkat baru dengan total nilai ${formatRupiah(dataDevices.ringkasan.totalNilaiPembelian)}${yoyDev.text ? ` (${yoyDev.text})` : ""}${topJenis ? `, didominasi jenis ${topJenis.nama} (${topJenis.jumlah} unit)` : ""}.`,
+  );
+
+  const nettRek =
+    rekRingkasan.nettPerubahan > 0
+      ? `+${rekRingkasan.nettPerubahan}`
+      : String(rekRingkasan.nettPerubahan);
+  autoInsights.push(
+    `Rekonsiliasi aset ${dataRekonsiliasi.tahun}: perangkat aktif berubah dari ${rekRingkasan.saldoAwal} unit (31 Des ${dataRekonsiliasi.tahunSebelumnya}) menjadi ${rekRingkasan.saldoAkhirAktual} unit (Nett ${nettRek}), dengan +${rekRingkasan.pembelian} pembelian dan -${rekRingkasan.totalPengurangan} pengurangan (Rusak ${rekRingkasan.rusak}, Hilang ${rekRingkasan.hilang}, Disposal/Tdk Dipakai ${rekRingkasan.disposal}; Selisih ${rekRingkasan.selisih}).`,
   );
 
   if (totalAktifUsia > 0) {
@@ -604,17 +662,22 @@ export function buildPresentationMetrics({
     );
   }
 
-  if (dataDevices.ringkasan.totalBermasalah > 0) {
+  if (rekRingkasan.selisih !== 0) {
+    autoInsights.push(
+      `Terdeteksi selisih rekonsiliasi sebesar ${rekRingkasan.selisih > 0 ? `+${rekRingkasan.selisih}` : rekRingkasan.selisih} unit pada tahun ${dataRekonsiliasi.tahun}; disarankan audit riwayat perubahan status perangkat (mis. perangkat yang direaktivasi).`,
+    );
+  } else if (dataDevices.ringkasan.totalBermasalah > 0) {
     autoInsights.push(
       `Perlu evaluasi terhadap ${dataDevices.ringkasan.totalBermasalah} perangkat pengadaan baru yang berstatus Rusak/Perbaikan untuk klaim garansi atau penggantian unit.`,
     );
-  } else if (unknown > 0) {
+  } else if (unknown > 0 || rekRingkasan.tanpaTglBeliCount > 0) {
+    const missingCount = Math.max(unknown, rekRingkasan.tanpaTglBeliCount);
     autoInsights.push(
-      `Terdapat ${unknown} perangkat aktif yang belum memiliki data tanggal beli; disarankan melengkapi data pembelian agar analisis usia & anggaran peremajaan lebih akurat.`,
+      `Terdapat ${missingCount} perangkat yang belum memiliki data tanggal beli; disarankan melengkapi tanggal pembelian agar analisis usia & rekonsiliasi tahunan semakin akurat.`,
     );
   } else {
     autoInsights.push(
-      `Kondisi inventaris perangkat baru terpantau sehat (0 unit rusak/perbaikan) dengan pencatatan tanggal pembelian yang lengkap.`,
+      `Kondisi inventaris terpantau sehat dan seimbang (Selisih rekonsiliasi 0, 0 unit pengadaan baru bermasalah) dengan pencatatan tanggal beli lengkap.`,
     );
   }
 
@@ -644,6 +707,13 @@ export function buildPresentationMetrics({
       totalNilaiAset,
       brackets,
       topTertua,
+    },
+    rekonsiliasi: {
+      tahun: dataRekonsiliasi.tahun,
+      tahunSebelumnya: dataRekonsiliasi.tahunSebelumnya,
+      isTahunBerjalan: dataRekonsiliasi.isTahunBerjalan,
+      ringkasan: rekRingkasan,
+      perKategori: rekPerKategori,
     },
     tiket: {
       ringkasan: dataTiket.ringkasan,

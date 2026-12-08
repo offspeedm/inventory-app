@@ -1,6 +1,6 @@
 // src/app/api/report/reconciliation/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import { getLaporanRekonsiliasi } from "@/app/(dashboard)/report/actions";
 import { getTodayWibDateKey } from "@/lib/device-status-history";
 
@@ -12,9 +12,11 @@ function parsePositiveInt(raw: string | null): number | null {
 
 export async function GET(req: NextRequest) {
   try {
-    await requireSession();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    await requireRole(["Admin"]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    const status = msg.startsWith("Akses ditolak") ? 403 : 401;
+    return NextResponse.json({ error: msg || "Unauthorized" }, { status });
   }
 
   const sp = req.nextUrl.searchParams;

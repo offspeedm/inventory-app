@@ -55,13 +55,38 @@ function formatRupiah(nominal: number | null): string {
 
 function formatTanggalID(tgl: Date | string | null): string {
   if (!tgl) return "-";
-  const d = new Date(tgl);
+  const d =
+    typeof tgl === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tgl.trim())
+      ? new Date(`${tgl.trim()}T00:00:00+07:00`)
+      : new Date(tgl);
   if (Number.isNaN(d.getTime())) return "-";
   return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
+}
+
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case "Aktif":
+      return "bg-emerald-100 text-emerald-700";
+    case "Available":
+      return "bg-sky-100 text-sky-700";
+    case "Perbaikan":
+      return "bg-amber-100 text-amber-700";
+    case "Rusak":
+      return "bg-orange-100 text-orange-700";
+    case "Hilang":
+      return "bg-red-100 text-red-700";
+    case "Dihibahkan":
+      return "bg-purple-100 text-purple-700";
+    case "Tidak dipakai":
+      return "bg-slate-200 text-slate-700";
+    default:
+      return "bg-slate-100 text-slate-700";
+  }
 }
 
 export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
@@ -684,7 +709,9 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(d.status)}`}
+                        >
                           {d.status}
                         </span>
                       </td>

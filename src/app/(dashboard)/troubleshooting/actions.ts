@@ -4,6 +4,8 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { generateNoTiket } from "@/lib/no-tiket";
 import { simpanLampiranTiket } from "@/lib/lampiran-tiket";
+import { hapusLampiranLokal } from "@/lib/lampiran";
+import { requireRole } from "@/lib/auth";
 
 function toNullableInt(value: FormDataEntryValue | null): number | null {
   const n = Number(value);
@@ -39,6 +41,8 @@ function bacaForm(formData: FormData) {
 }
 
 export async function tambahTiket(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const d = bacaForm(formData);
   const noTiket = await generateNoTiket();
 
@@ -67,7 +71,10 @@ export async function tambahTiket(formData: FormData) {
 }
 
 export async function updateTiket(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return;
   const d = bacaForm(formData);
 
   const lama = await prisma.ticket.findUnique({ where: { id } });
@@ -103,10 +110,27 @@ export async function updateTiket(formData: FormData) {
 }
 
 export async function hapusTiket(formData: FormData) {
+  await requireRole(["Admin"]);
+
   const id = Number(formData.get("id"));
-  const tiket = await prisma.ticket.findUnique({ where: { id } });
+  if (!Number.isInteger(id) || id <= 0) return;
+  const tiket = await prisma.ticket.findUnique({
+    where: { id },
+    select: {
+      deviceId: true,
+      attachments: { select: { fileUrl: true } },
+    },
+  });
+  if (!tiket) return;
+
   await prisma.ticket.delete({ where: { id } });
+
+  for (const att of tiket.attachments) {
+    await hapusLampiranLokal(att.fileUrl);
+  }
+
   revalidatePath("/troubleshooting");
   revalidatePath("/dashboard");
-  if (tiket?.deviceId) revalidatePath(`/devices/${tiket.deviceId}`);
+  revalidatePath("/report");
+  if (tiket.deviceId) revalidatePath(`/devices/${tiket.deviceId}`);
 }

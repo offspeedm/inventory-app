@@ -13,6 +13,8 @@ export const DEVICE_NON_AKTIF_STATUSES = [
   'Nonaktif',
   'Rusak',
   'Hilang',
+  'Dihibahkan',
+  'Tidak dipakai',
 ] as const;
 
 const userNonAktifSet = new Set(

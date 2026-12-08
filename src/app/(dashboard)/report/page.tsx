@@ -1,5 +1,5 @@
 // src/app/(dashboard)/report/page.tsx
-import { requireSession } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import {
   getLaporanDevices,
   getLaporanRekonsiliasi,
@@ -19,7 +19,7 @@ function formatTanggalInputWib(d: Date): string {
 }
 
 export default async function ReportPage() {
-  await requireSession();
+  await requireRole(["Admin"]);
 
   const initialEndDate = formatTanggalInputWib(new Date());
   const defaultYear = Number(initialEndDate.slice(0, 4));

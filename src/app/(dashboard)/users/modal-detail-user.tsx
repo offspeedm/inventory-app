@@ -458,7 +458,9 @@ export default function ModalDetailUser({
                   <SearchableSelect
                     name="role"
                     value={selectedRole}
-                    onChange={(val) => setSelectedRole(val || "User")}
+                    onChange={(val) =>
+                      setSelectedRole(val === "Admin" ? "Admin" : "User")
+                    }
                     options={ROLE_OPTIONS}
                     allowClear={false}
                     placeholder="Pilih role..."
@@ -625,12 +627,8 @@ export default function ModalDetailUser({
                               <div>
                                 <Link
                                   href={`/devices/${dev.id}`}
-                                  target={openInNewTab ? "_blank" : undefined}
-                                  rel={
-                                    openInNewTab
-                                      ? "noopener noreferrer"
-                                      : undefined
-                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
                                 >
                                   {dev.nama}
@@ -679,12 +677,8 @@ export default function ModalDetailUser({
                             >
                               <Link
                                 href={`/devices/${item.device.id}`}
-                                target={openInNewTab ? "_blank" : undefined}
-                                rel={
-                                  openInNewTab
-                                    ? "noopener noreferrer"
-                                    : undefined
-                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
                               >
                                 {item.device.nama}
@@ -726,12 +720,8 @@ export default function ModalDetailUser({
                             <div>
                               <Link
                                 href={`/troubleshooting/${tiket.id}`}
-                                target={openInNewTab ? "_blank" : undefined}
-                                rel={
-                                  openInNewTab
-                                    ? "noopener noreferrer"
-                                    : undefined
-                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
                               >
                                 {tiket.judul ||
@@ -794,6 +784,15 @@ export default function ModalDetailUser({
                 </>
               ) : (
                 <>
+                  <a
+                    href={`/users/${user.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <ExternalLink className="h-4 w-4 text-slate-500" />
+                    Buka Halaman
+                  </a>
                   <button
                     type="button"
                     onClick={tutupModal}

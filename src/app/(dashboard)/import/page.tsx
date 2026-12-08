@@ -1,34 +1,28 @@
-// src/app/(dashboard)/import-data/page.tsx
+// src/app/(dashboard)/import/page.tsx
 import prisma from "@/lib/prisma";
+import { requireRole } from "@/lib/session";
 import { ImportDataView } from "./import-data-view";
 import { getFieldsForType } from "@/config/device-fields";
+import { DEFAULT_DIVISI } from "@/config/ticket-fields";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
 
 const BATAS_MAKSIMAL_USER = 1000;
-
-const DEFAULT_DIVISI = [
-  "Operational",
-  "Finance - Accounting",
-  "Admin - HR",
-  "Billing",
-  "IT-CI-BD",
-  "Sales",
-  "Management",
-  "Messenger",
-  "Others",
-];
+const BATAS_MAKSIMAL_PERANGKAT = 1000;
 
 export default async function ImportDataPage() {
+  await requireRole(["Admin"]);
+
   const [
     deviceTypesRaw,
     companiesRaw,
     branchesRaw,
     divisiRaw,
     totalUserAktif,
+    totalPerangkat,
     teknisiRaw,
   ] = await Promise.all([
     prisma.deviceType.findMany({
-      select: { nama: true },
+      select: { nama: true, spesifikasi: true },
       orderBy: { nama: "asc" },
     }),
     prisma.company.findMany({
@@ -47,6 +41,7 @@ export default async function ImportDataPage() {
     prisma.user.count({
       where: WHERE_USER_AKTIF,
     }),
+    prisma.device.count(),
     prisma.user.findMany({
       where: {
         ...WHERE_USER_AKTIF,
@@ -58,18 +53,31 @@ export default async function ImportDataPage() {
   ]);
 
   const userTerlaluBanyak = totalUserAktif > BATAS_MAKSIMAL_USER;
+  const perangkatTerlaluBanyak = totalPerangkat > BATAS_MAKSIMAL_PERANGKAT;
 
-  const usersRaw = userTerlaluBanyak
-    ? []
-    : await prisma.user.findMany({
-        where: WHERE_USER_AKTIF,
-        select: { nama: true },
-        orderBy: { nama: "asc" },
-      });
+  const [usersRaw, devicesRaw] = await Promise.all([
+    userTerlaluBanyak
+      ? Promise.resolve([])
+      : prisma.user.findMany({
+          where: WHERE_USER_AKTIF,
+          select: { nama: true },
+          orderBy: { nama: "asc" },
+        }),
+    perangkatTerlaluBanyak
+      ? Promise.resolve([])
+      : prisma.device.findMany({
+          select: {
+            nama: true,
+            kodeInventaris: true,
+            serialNumber: true,
+          },
+          orderBy: { nama: "asc" },
+        }),
+  ]);
 
   const jenisSpesifikasiMap: Record<string, string[]> = {};
   for (const dt of deviceTypesRaw) {
-    jenisSpesifikasiMap[dt.nama] = getFieldsForType(dt.nama);
+    jenisSpesifikasiMap[dt.nama] = getFieldsForType(dt.nama, dt.spesifikasi);
   }
 
   const daftarPerusahaan = companiesRaw.map((c) => c.nama);
@@ -91,6 +99,10 @@ export default async function ImportDataPage() {
 
   const daftarPengguna = usersRaw.map((u) => u.nama);
   const daftarTeknisi = teknisiRaw.map((t) => t.nama);
+  const daftarPerangkat = devicesRaw.map((d) => {
+    const kode = d.kodeInventaris?.trim() || d.serialNumber?.trim();
+    return kode ? `${d.nama} [${kode}]` : d.nama;
+  });
 
   return (
     <ImportDataView
@@ -100,8 +112,11 @@ export default async function ImportDataPage() {
       daftarDivisi={daftarDivisi}
       daftarPengguna={daftarPengguna}
       daftarTeknisi={daftarTeknisi}
+      daftarPerangkat={daftarPerangkat}
       userDropdownDibatalkan={userTerlaluBanyak}
       batasMaksimalUser={BATAS_MAKSIMAL_USER}
+      perangkatDropdownDibatalkan={perangkatTerlaluBanyak}
+      batasMaksimalPerangkat={BATAS_MAKSIMAL_PERANGKAT}
     />
   );
 }

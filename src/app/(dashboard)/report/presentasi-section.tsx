@@ -22,6 +22,7 @@ import {
 import type {
   DeviceBaruItem,
   LaporanDevice,
+  LaporanRekonsiliasi,
   LaporanTiket,
 } from "./actions";
 import {
@@ -39,6 +40,7 @@ const PRESET_RINGKAS: SlideId[] = [
   "cover",
   "ringkasan",
   "tren-device",
+  "rekonsiliasi",
   "tren-tiket",
   "kesimpulan",
 ];
@@ -51,6 +53,7 @@ export function PresentasiSection({
   dataDevices,
   dataTiket,
   dataUsiaDevices,
+  dataRekonsiliasi,
 }: {
   startDate: string;
   endDate: string;
@@ -59,10 +62,11 @@ export function PresentasiSection({
   dataDevices: LaporanDevice;
   dataTiket: LaporanTiket;
   dataUsiaDevices: DeviceBaruItem[];
+  dataRekonsiliasi: LaporanRekonsiliasi;
 }) {
   const [judul, setJudul] = useState("Laporan Inventaris & IT Support");
   const [subjudul, setSubjudul] = useState(
-    "Ringkasan Performa Perangkat IT, Analisis Usia Aset & Layanan Troubleshooting",
+    "Ringkasan Performa Perangkat IT, Rekonsiliasi Aset, Usia Perangkat & Troubleshooting",
   );
   const [penyaji, setPenyaji] = useState("Tim IT — Pradawa Grup");
   const [themeId, setThemeId] = useState<ThemeId>("pradawa");
@@ -95,6 +99,7 @@ export function PresentasiSection({
         dataDevices,
         dataTiket,
         dataUsiaDevices,
+        dataRekonsiliasi,
       }),
     [
       startDate,
@@ -104,6 +109,7 @@ export function PresentasiSection({
       dataDevices,
       dataTiket,
       dataUsiaDevices,
+      dataRekonsiliasi,
     ],
   );
 
@@ -512,7 +518,7 @@ export function PresentasiSection({
                     onClick={() => setSelectedSlides(PRESET_RINGKAS)}
                     className="font-medium text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
                   >
-                    Ringkas (5)
+                    Ringkas (6)
                   </button>
                 </div>
               </div>

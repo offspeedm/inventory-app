@@ -31,6 +31,7 @@ export default async function TroubleshootingPage() {
         companyId: true,
         branchId: true,
         kodeInventaris: true,
+        serialNumber: true,
         merk: true,
         tipe: true,
       },
@@ -49,7 +50,13 @@ export default async function TroubleshootingPage() {
     }),
     prisma.ticket.findMany({
       include: {
-        device: { select: { nama: true } },
+        device: {
+          select: {
+            nama: true,
+            kodeInventaris: true,
+            serialNumber: true,
+          },
+        },
         user: { select: { nama: true } },
         userTerkendala: { select: { nama: true } },
         teknisi: { select: { nama: true } },

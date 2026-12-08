@@ -45,7 +45,7 @@ type DeviceModalData = {
     id: number;
     tglMulai: string | null;
     tglSelesai: string | null;
-    user: { nama: string } | null;
+    user: { id?: number; nama: string } | null;
   }[];
   tickets?: {
     id: number;
@@ -645,7 +645,19 @@ export function DeviceLinkModalTrigger({
                           Pemegang Saat Ini
                         </span>
                         <p className="mt-0.5 text-sm font-semibold text-slate-800">
-                          {device.user?.nama || "-"}
+                          {device.user?.id ? (
+                            <a
+                              href={`/users/${device.user.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                            >
+                              {device.user.nama}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            device.user?.nama || "-"
+                          )}
                         </p>
                       </div>
 
@@ -654,13 +666,37 @@ export function DeviceLinkModalTrigger({
                           Perusahaan
                         </span>
                         <p className="mt-0.5 text-sm font-semibold text-slate-800">
-                          {device.company?.nama || "-"}
+                          {device.company?.id ? (
+                            <a
+                              href={`/perusahaan/${device.company.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                            >
+                              {device.company.nama}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            device.company?.nama || "-"
+                          )}
                         </p>
                       </div>
                       <div>
                         <span className="text-xs text-slate-400">Cabang</span>
                         <p className="mt-0.5 text-sm font-semibold text-slate-800">
-                          {device.branch?.nama || "-"}
+                          {device.branch?.id ? (
+                            <a
+                              href={`/cabang/${device.branch.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                            >
+                              {device.branch.nama}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            device.branch?.nama || "-"
+                          )}
                         </p>
                       </div>
 
@@ -718,9 +754,21 @@ export function DeviceLinkModalTrigger({
                               key={item.id}
                               className="flex items-center justify-between gap-3 py-2 text-xs first:pt-0 last:pb-0"
                             >
-                              <span className="font-semibold text-slate-800">
-                                {item.user?.nama || "Tidak diketahui"}
-                              </span>
+                              {item.user?.id ? (
+                                <a
+                                  href={`/users/${item.user.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+                                >
+                                  {item.user.nama}
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              ) : (
+                                <span className="font-semibold text-slate-800">
+                                  {item.user?.nama || "Tidak diketahui"}
+                                </span>
+                              )}
                               <span className="text-slate-500">
                                 {fmtTanggal(item.tglMulai)} —{" "}
                                 {fmtTanggal(item.tglSelesai, "Sekarang")}

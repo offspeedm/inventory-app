@@ -5,6 +5,7 @@ import { useState } from "react";
 import ExcelJS from "exceljs";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import {
+  DEFAULT_DIVISI,
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
   STATUS_OPTIONS,
@@ -17,6 +18,12 @@ type UserOption = {
   nama: string;
   divisi?: string | null;
   status?: string;
+};
+type DeviceOption = {
+  id: number;
+  nama: string;
+  kodeInventaris?: string | null;
+  serialNumber?: string | null;
 };
 
 export type TroubleshootingExportItem = {
@@ -45,36 +52,29 @@ export type TroubleshootingExportItem = {
   branch?: { nama: string } | null;
 };
 
-type KolomTemplate = { header: string; width: number };
+type KolomTemplate = {
+  header: string;
+  width: number;
+  numFmt?: string;
+};
 
 const BIRU_HEADER = "FF2563EB";
 const BORDER_ABU = "FFD1D5DB";
 const MIN_ROWS_VALIDASI = 999;
 const BATAS_MAKSIMAL_USER_DROPDOWN = 1000;
-
-const DEFAULT_DIVISI_LIST = [
-  "Operational",
-  "Finance - Accounting",
-  "Admin - HR",
-  "Billing",
-  "IT-CI-BD",
-  "Sales",
-  "Management",
-  "Messenger",
-  "Others",
-];
+const BATAS_MAKSIMAL_PERANGKAT_DROPDOWN = 1000;
 
 const TROUBLESHOOT_KOLOM: KolomTemplate[] = [
-  { header: "No. Tiket", width: 18 },
+  { header: "No. Tiket", width: 18, numFmt: "@" },
   { header: "Judul", width: 28 },
   { header: "Kategori", width: 18 },
   { header: "Urgency", width: 24 },
   { header: "Status", width: 16 },
-  { header: "Tanggal Lapor", width: 15 },
-  { header: "Tanggal Selesai", width: 15 },
+  { header: "Tanggal Lapor", width: 15, numFmt: "yyyy-mm-dd" },
+  { header: "Tanggal Selesai", width: 15, numFmt: "yyyy-mm-dd" },
   { header: "Pelapor", width: 20 },
   { header: "User Terkendala", width: 20 },
-  { header: "Perangkat", width: 22 },
+  { header: "Perangkat", width: 30, numFmt: "@" },
   { header: "Divisi", width: 20 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
@@ -99,6 +99,21 @@ function formatTanggalWib(val: Date | string | null | undefined): string {
   return DATE_FORMATTER_WIB.format(date);
 }
 
+function formatLabelPerangkat(
+  device:
+    | {
+        nama: string;
+        kodeInventaris?: string | null;
+        serialNumber?: string | null;
+      }
+    | null
+    | undefined,
+): string {
+  if (!device) return "";
+  const kode = device.kodeInventaris?.trim() || device.serialNumber?.trim();
+  return kode ? `${device.nama} [${kode}]` : device.nama;
+}
+
 function kolomHuruf(index: number): string {
   let hasil = "";
   let n = index;
@@ -118,6 +133,12 @@ function buatSheetDenganHeader(
   const sheet = workbook.addWorksheet(namaSheet);
   sheet.columns = kolom.map((k) => ({ header: k.header, width: k.width }));
 
+  kolom.forEach((k, idx) => {
+    if (k.numFmt) {
+      sheet.getColumn(idx + 1).numFmt = k.numFmt;
+    }
+  });
+
   const headerRow = sheet.getRow(1);
   headerRow.eachCell((cell) => {
     cell.fill = {
@@ -127,6 +148,7 @@ function buatSheetDenganHeader(
     };
     cell.font = { color: { argb: "FFFFFFFF" }, bold: true, size: 11 };
     cell.alignment = { vertical: "middle", horizontal: "left" };
+    cell.numFmt = "@";
     cell.border = {
       top: { style: "thin", color: { argb: BORDER_ABU } },
       bottom: { style: "thin", color: { argb: BORDER_ABU } },
@@ -189,6 +211,7 @@ function tambahSheetReferensiMaster(
     divisi?: string[];
     pengguna?: string[];
     teknisi?: string[];
+    perangkat?: string[];
     kategori?: readonly string[];
   },
 ): {
@@ -196,6 +219,7 @@ function tambahSheetReferensiMaster(
   formulaDivisi: string | null;
   rangePengguna: string | null;
   rangeTeknisi: string | null;
+  rangePerangkat: string | null;
   formulaKategori: string | null;
 } {
   const sheet = workbook.addWorksheet("Referensi", { state: "hidden" });
@@ -224,8 +248,9 @@ function tambahSheetReferensiMaster(
 
   let formulaDivisi: string | null = null;
   if (data.divisi && data.divisi.length > 0) {
+    const adaKoma = data.divisi.some((d) => d.includes(","));
     const inline = data.divisi.join(",");
-    if (inline.length <= 240) {
+    if (!adaKoma && inline.length <= 240) {
       formulaDivisi = `"${inline}"`;
     } else {
       formulaDivisi = daftarkanRange("Divisi", "Ref_Divisi", data.divisi);
@@ -234,8 +259,9 @@ function tambahSheetReferensiMaster(
 
   let formulaKategori: string | null = null;
   if (data.kategori && data.kategori.length > 0) {
+    const adaKoma = data.kategori.some((k) => k.includes(","));
     const inline = data.kategori.join(",");
-    if (inline.length <= 240) {
+    if (!adaKoma && inline.length <= 240) {
       formulaKategori = `"${inline}"`;
     } else {
       formulaKategori = daftarkanRange(
@@ -255,6 +281,11 @@ function tambahSheetReferensiMaster(
     formulaDivisi,
     rangePengguna: daftarkanRange("Pengguna", "Ref_Pengguna", data.pengguna),
     rangeTeknisi: daftarkanRange("Teknisi", "Ref_Teknisi", data.teknisi),
+    rangePerangkat: daftarkanRange(
+      "Perangkat",
+      "Ref_Perangkat",
+      data.perangkat,
+    ),
     formulaKategori,
   };
 }
@@ -323,6 +354,7 @@ export function ExportTroubleshootingButton({
   companies,
   branches,
   users,
+  devices = [],
   hasActiveFilter = false,
   onNotify,
 }: {
@@ -330,6 +362,7 @@ export function ExportTroubleshootingButton({
   companies: CompanyOption[];
   branches: BranchOption[];
   users: UserOption[];
+  devices?: DeviceOption[];
   hasActiveFilter?: boolean;
   onNotify?: (type: "success" | "error", message: string) => void;
 }) {
@@ -351,14 +384,9 @@ export function ExportTroubleshootingButton({
         TROUBLESHOOT_KOLOM,
       );
 
-      // Isi baris data tiket sesuai filter yang aktif (atau semua tiket)
+      // Isi baris data tiket sesuai filter aktif (format identik dengan template Import Troubleshoot)
       filteredTickets.forEach((t) => {
-        // Prioritaskan No. Seri -> Kode Inventaris -> Nama Perangkat agar akurat saat re-import
-        const perangkatIdentifier =
-          t.device?.serialNumber?.trim() ||
-          t.device?.kodeInventaris?.trim() ||
-          t.device?.nama?.trim() ||
-          "";
+        const perangkatIdentifier = formatLabelPerangkat(t.device);
 
         const row = sheetData.addRow([
           t.noTiket ?? "",
@@ -397,7 +425,7 @@ export function ExportTroubleshootingButton({
         });
       });
 
-      // Siapkan data referensi dropdown (sama persis dengan template Import Troubleshoot)
+      // Siapkan data referensi dropdown (identik dengan template Import Troubleshoot)
       const daftarPerusahaan = companies.map((c) => c.nama);
       const cabangPerPerusahaan: Record<string, string[]> = {};
       for (const comp of companies) {
@@ -419,7 +447,12 @@ export function ExportTroubleshootingButton({
         .filter((u) => (u.divisi ?? "").trim().toUpperCase() === "IT-CI-BD")
         .map((u) => u.nama);
 
-      const divisiSet = new Set<string>(DEFAULT_DIVISI_LIST);
+      const daftarPerangkat =
+        devices.length <= BATAS_MAKSIMAL_PERANGKAT_DROPDOWN
+          ? devices.map((d) => formatLabelPerangkat(d))
+          : [];
+
+      const divisiSet = new Set<string>(DEFAULT_DIVISI);
       for (const u of users) {
         const d = u.divisi?.trim();
         if (d) divisiSet.add(d);
@@ -443,6 +476,7 @@ export function ExportTroubleshootingButton({
         divisi: Array.from(divisiSet),
         pengguna: daftarPengguna,
         teknisi: daftarTeknisi,
+        perangkat: daftarPerangkat,
         kategori: KATEGORI_MASALAH,
       });
 
@@ -493,6 +527,15 @@ export function ExportTroubleshootingButton({
         totalBarisValidasi,
         "User tidak dikenali",
         "User ini tidak ada di daftar user aktif.",
+      );
+      terapkanValidasiList(
+        sheetData,
+        TROUBLESHOOT_KOLOM,
+        "Perangkat",
+        ranges.rangePerangkat,
+        totalBarisValidasi,
+        "Perangkat tidak ada di dropdown",
+        "Pilih perangkat dari daftar, atau ketik No. Seri / Kode Inventaris / Nama Perangkat secara manual.",
       );
       terapkanValidasiList(
         sheetData,

@@ -33,7 +33,12 @@ const BIRU_HEX = "FF2563EB";
 
 function fmtTanggal(value: Date | string | null): string {
   if (!value) return "-";
-  return new Date(value).toLocaleDateString("id-ID", {
+  const d =
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+      ? new Date(`${value.trim()}T00:00:00+07:00`)
+      : new Date(value);
+  return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -49,12 +54,18 @@ function statusBadge(status: string): string {
   switch (status) {
     case "Aktif":
       return "bg-emerald-100 text-emerald-700";
+    case "Available":
+      return "bg-sky-100 text-sky-700";
     case "Rusak":
       return "bg-orange-100 text-orange-700";
     case "Perbaikan":
       return "bg-amber-100 text-amber-700";
     case "Hilang":
       return "bg-red-100 text-red-700";
+    case "Dihibahkan":
+      return "bg-purple-100 text-purple-700";
+    case "Tidak dipakai":
+      return "bg-slate-200 text-slate-700";
     default:
       return "bg-slate-100 text-slate-600";
   }

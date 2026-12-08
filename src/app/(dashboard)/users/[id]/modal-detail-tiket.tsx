@@ -151,7 +151,15 @@ export function ModalDetailTiket({
               <p className="mt-0.5 text-sm font-medium text-slate-800">
                 {ticket.device ? (
                   <>
-                    {ticket.device.nama}
+                    <Link
+                      href={`/devices/${ticket.device.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                    >
+                      {ticket.device.nama}
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
                     {ticket.device.kodeInventaris ? (
                       <span className="block font-mono text-xs font-normal text-slate-400">
                         {ticket.device.kodeInventaris}

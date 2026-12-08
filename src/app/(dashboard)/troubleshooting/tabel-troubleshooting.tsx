@@ -42,6 +42,7 @@ type DeviceOpt = {
   companyId?: number | null;
   branchId?: number | null;
   kodeInventaris?: string | null;
+  serialNumber?: string | null;
   merk?: string | null;
   tipe?: string | null;
 };
@@ -66,7 +67,11 @@ export type TicketRow = {
   teknisiId: number | null;
   companyId: number | null;
   branchId: number | null;
-  device: { nama: string } | null;
+  device: {
+    nama: string;
+    kodeInventaris?: string | null;
+    serialNumber?: string | null;
+  } | null;
   user: { nama: string } | null;
   userTerkendala: { nama: string } | null;
   teknisi: { nama: string } | null;
@@ -1093,6 +1098,7 @@ export function TabelTiket({
           companies={companies}
           branches={branches}
           users={users}
+          devices={devices}
           hasActiveFilter={
             activeFilterCount > 0 ||
             search.trim().length > 0 ||

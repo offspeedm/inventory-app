@@ -33,6 +33,7 @@ type SortField =
   | "jumlahPerubahanUser"
   | "jumlahPerubahanPerusahaan"
   | "jumlahPerubahanCabang"
+  | "jumlahPerubahanStatus"
   | "status";
 type SortDir = "asc" | "desc";
 
@@ -41,7 +42,12 @@ const BIRU_HEX = "FF2563EB";
 
 function fmtTanggal(value: Date | string | null): string {
   if (!value) return "-";
-  return new Date(value).toLocaleDateString("id-ID", {
+  const d =
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+      ? new Date(`${value.trim()}T00:00:00+07:00`)
+      : new Date(value);
+  return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -52,12 +58,18 @@ function statusBadge(status: string): string {
   switch (status) {
     case "Aktif":
       return "bg-emerald-100 text-emerald-700";
+    case "Available":
+      return "bg-sky-100 text-sky-700";
     case "Rusak":
       return "bg-orange-100 text-orange-700";
     case "Perbaikan":
       return "bg-amber-100 text-amber-700";
     case "Hilang":
       return "bg-red-100 text-red-700";
+    case "Dihibahkan":
+      return "bg-purple-100 text-purple-700";
+    case "Tidak dipakai":
+      return "bg-slate-200 text-slate-700";
     default:
       return "bg-slate-100 text-slate-600";
   }
@@ -78,6 +90,8 @@ function perubahanBadge(jenis: RiwayatPerubahanRow["jenisPerubahan"]): string {
       return "bg-emerald-100 text-emerald-700";
     case "Cabang":
       return "bg-amber-100 text-amber-700";
+    case "Status":
+      return "bg-violet-100 text-violet-700";
   }
 }
 
@@ -182,7 +196,7 @@ export function DevicesDetailSection({
 
   // ==================== DATA & FILTER RIWAYAT MUTASI ====================
   const riwayatPills = useMemo(() => {
-    const counts = { User: 0, Perusahaan: 0, Cabang: 0 };
+    const counts = { User: 0, Perusahaan: 0, Cabang: 0, Status: 0 };
     for (const r of riwayatRows) {
       counts[r.jenisPerubahan] += 1;
     }
@@ -195,6 +209,7 @@ export function DevicesDetailSection({
         jumlah: counts.Perusahaan,
       },
       { key: "Cabang", label: "Perubahan Cabang", jumlah: counts.Cabang },
+      { key: "Status", label: "Perubahan Status", jumlah: counts.Status },
     ];
   }, [riwayatRows]);
 
@@ -208,7 +223,8 @@ export function DevicesDetailSection({
         return false;
       }
       if (!q) return true;
-      return [r.deviceNama, r.jenisPerubahan, r.dari, r.ke]
+      return [r.deviceNama, r.jenisPerubahan, r.dari, r.ke, r.catatan]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase()
         .includes(q);
@@ -261,7 +277,8 @@ export function DevicesDetailSection({
         const totalMutasi =
           d.jumlahPerubahanUser +
           d.jumlahPerubahanPerusahaan +
-          d.jumlahPerubahanCabang;
+          d.jumlahPerubahanCabang +
+          d.jumlahPerubahanStatus;
         if (totalMutasi === 0) return false;
       }
       if (!q) return true;
@@ -292,6 +309,8 @@ export function DevicesDetailSection({
         cmp = a.jumlahPerubahanPerusahaan - b.jumlahPerubahanPerusahaan;
       } else if (sortField === "jumlahPerubahanCabang") {
         cmp = a.jumlahPerubahanCabang - b.jumlahPerubahanCabang;
+      } else if (sortField === "jumlahPerubahanStatus") {
+        cmp = a.jumlahPerubahanStatus - b.jumlahPerubahanStatus;
       } else if (sortField === "status") {
         cmp = a.status.localeCompare(b.status, "id");
       }
@@ -416,6 +435,7 @@ export function DevicesDetailSection({
       { header: "Mutasi User", key: "mutasiUser", width: 14 },
       { header: "Mutasi Perusahaan", key: "mutasiPerusahaan", width: 18 },
       { header: "Mutasi Cabang", key: "mutasiCabang", width: 15 },
+      { header: "Mutasi Status", key: "mutasiStatus", width: 15 },
       { header: "Status", key: "status", width: 14 },
     ];
 
@@ -439,6 +459,7 @@ export function DevicesDetailSection({
         mutasiUser: d.jumlahPerubahanUser,
         mutasiPerusahaan: d.jumlahPerubahanPerusahaan,
         mutasiCabang: d.jumlahPerubahanCabang,
+        mutasiStatus: d.jumlahPerubahanStatus,
         status: d.status,
       });
     });
@@ -481,6 +502,7 @@ export function DevicesDetailSection({
           "Mutasi User",
           "Mutasi PT",
           "Mutasi Cabang",
+          "Mutasi Status",
           "Status",
         ],
       ],
@@ -494,6 +516,7 @@ export function DevicesDetailSection({
         d.jumlahPerubahanUser,
         d.jumlahPerubahanPerusahaan,
         d.jumlahPerubahanCabang,
+        d.jumlahPerubahanStatus,
         d.status,
       ]),
       headStyles: { fillColor: BIRU_HEADER },
@@ -655,7 +678,12 @@ export function DevicesDetailSection({
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">{r.dari}</td>
                       <td className="px-3 py-2.5 font-medium text-slate-800">
-                        {r.ke}
+                        <div>{r.ke}</div>
+                        {r.catatan && (
+                          <p className="mt-0.5 text-[11px] font-normal text-slate-400">
+                            {r.catatan}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -870,6 +898,15 @@ export function DevicesDetailSection({
                         onClick={toggleSort}
                       />
                     </th>
+                    <th className="px-3 py-2.5 text-center">
+                      <SortButton
+                        label="Mutasi Status"
+                        field="jumlahPerubahanStatus"
+                        sortField={sortField}
+                        sortDir={sortDir}
+                        onClick={toggleSort}
+                      />
+                    </th>
                     <th className="px-3 py-2.5">
                       <SortButton
                         label="Status"
@@ -946,6 +983,17 @@ export function DevicesDetailSection({
                           }`}
                         >
                           {d.jumlahPerubahanCabang}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <span
+                          className={`inline-flex min-w-[26px] justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            d.jumlahPerubahanStatus > 0
+                              ? "bg-violet-100 text-violet-700"
+                              : "bg-slate-100 text-slate-400"
+                          }`}
+                        >
+                          {d.jumlahPerubahanStatus}
                         </span>
                       </td>
                       <td className="px-3 py-2.5">

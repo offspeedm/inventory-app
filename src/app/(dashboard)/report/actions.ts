@@ -3,6 +3,8 @@
 
 import prisma from "@/lib/prisma";
 import { WHERE_DEVICE_AKTIF } from "@/lib/status-filter";
+import { requireRole } from "@/lib/auth";
+import { toDbDateValue } from "@/lib/device-status-history";
 import {
   hitungRekonsiliasiTahunan,
   type ReconciliationReport,
@@ -119,9 +121,10 @@ export type DetailDeviceRow = {
   jumlahPerubahanUser: number;
   jumlahPerubahanPerusahaan: number;
   jumlahPerubahanCabang: number;
+  jumlahPerubahanStatus: number;
 };
 
-export type JenisPerubahan = "User" | "Perusahaan" | "Cabang";
+export type JenisPerubahan = "User" | "Perusahaan" | "Cabang" | "Status";
 
 export type RiwayatPerubahanRow = {
   deviceId: number;
@@ -131,6 +134,7 @@ export type RiwayatPerubahanRow = {
   dari: string;
   ke: string;
   tanggal: Date;
+  catatan?: string | null;
 };
 
 export type OpsiFilter = {
@@ -242,9 +246,11 @@ function hitungRingkasanDevice<T extends { hargaBeli: unknown; status: string }>
     (sum, d) => sum + (d.hargaBeli ? Number(d.hargaBeli) : 0),
     0
   );
-  const totalAktif = devices.filter((d) => d.status === "Aktif").length;
+  const totalAktif = devices.filter(
+    (d) => d.status === "Aktif" || d.status === "Available"
+  ).length;
   const totalBermasalah = devices.filter(
-    (d) => d.status === "Rusak" || d.status === "Perbaikan"
+    (d) => d.status === "Rusak" || d.status === "Perbaikan" || d.status === "Hilang"
   ).length;
   return { totalPerangkatBaru, totalNilaiPembelian, totalAktif, totalBermasalah };
 }
@@ -400,6 +406,8 @@ function mapTiketLaporanItem(t: {
 
 /** Daftar Perusahaan & Cabang untuk mengisi dropdown filter di halaman. */
 export async function getOpsiFilter(): Promise<OpsiFilter> {
+  await requireRole(["Admin"]);
+
   const [companies, branches] = await Promise.all([
     prisma.company.findMany({ select: { id: true, nama: true }, orderBy: { nama: "asc" } }),
     prisma.branch.findMany({
@@ -423,6 +431,8 @@ export async function getLaporanDevices(
   companyId?: number | null,
   branchId?: number | null
 ): Promise<LaporanDevice> {
+  await requireRole(["Admin"]);
+
   const { start, end } = normalisasiRentang(startDate, endDate);
   const cId = toNullableInt(companyId);
   const bId = toNullableInt(branchId);
@@ -513,6 +523,8 @@ export async function getLaporanUsiaDevices(
   companyId?: number | null,
   branchId?: number | null
 ): Promise<DeviceBaruItem[]> {
+  await requireRole(["Admin"]);
+
   const cId = toNullableInt(companyId);
   const bId = toNullableInt(branchId);
 
@@ -541,6 +553,8 @@ export async function getLaporanTiket(
   companyId?: number | null,
   branchId?: number | null
 ): Promise<LaporanTiket> {
+  await requireRole(["Admin"]);
+
   const { start, end } = normalisasiRentang(startDate, endDate);
   const cId = toNullableInt(companyId);
   const bId = toNullableInt(branchId);
@@ -624,7 +638,6 @@ async function idPerangkatSesuaiFilter(
   if (!companyId && !branchId) return null;
   const devices = await prisma.device.findMany({
     where: {
-      ...WHERE_DEVICE_AKTIF,
       ...(companyId ? { companyId } : {}),
       ...(branchId ? { branchId } : {}),
     },
@@ -634,10 +647,13 @@ async function idPerangkatSesuaiFilter(
 }
 
 async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPerubahanRow[]> {
-  const [assignments, placements] = await Promise.all([
+  const startDbDate = toDbDateValue(start);
+  const endDbDate = toDbDateValue(end);
+
+  const [assignments, placements, statusHistories] = await Promise.all([
     prisma.deviceAssignment.findMany({
       where: {
-        tglMulai: { gte: start, lte: end },
+        tglMulai: { gte: startDbDate, lte: endDbDate },
         device: WHERE_DEVICE_AKTIF,
       },
       include: {
@@ -657,6 +673,16 @@ async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPeruba
         branch: { select: { nama: true } },
       },
       orderBy: [{ tglMulai: "asc" }, { id: "asc" }],
+    }),
+    prisma.deviceStatusHistory.findMany({
+      where: {
+        tglEfektif: { gte: startDbDate, lte: endDbDate },
+        statusLama: { not: null },
+      },
+      include: {
+        device: { select: { nama: true, kodeInventaris: true } },
+      },
+      orderBy: [{ tglEfektif: "asc" }, { id: "asc" }],
     }),
   ]);
 
@@ -730,6 +756,20 @@ async function ambilRiwayatMentah(start: Date, end: Date): Promise<RiwayatPeruba
     });
   }
 
+  for (const s of statusHistories) {
+    if (!s.statusLama || s.statusLama === s.statusBaru) continue;
+    hasil.push({
+      deviceId: s.deviceId,
+      deviceNama: s.device.nama,
+      kodeInventaris: s.device.kodeInventaris,
+      jenisPerubahan: "Status",
+      dari: s.statusLama,
+      ke: s.statusBaru,
+      tanggal: s.tglEfektif,
+      catatan: s.catatan,
+    });
+  }
+
   hasil.sort((x, y) => y.tanggal.getTime() - x.tanggal.getTime());
   return hasil;
 }
@@ -740,15 +780,46 @@ export async function getDetailDevices(
   companyId?: number | null,
   branchId?: number | null
 ): Promise<DetailDeviceRow[]> {
+  await requireRole(["Admin"]);
+
   const { start, end } = normalisasiRentang(startDate, endDate);
   const cId = toNullableInt(companyId);
   const bId = toNullableInt(branchId);
 
+  const riwayat = await ambilRiwayatMentah(start, end);
+
+  const countMap = new Map<
+    number,
+    { user: number; perusahaan: number; cabang: number; status: number }
+  >();
+  const statusChangedIds = new Set<number>();
+  for (const r of riwayat) {
+    const c = countMap.get(r.deviceId) ?? {
+      user: 0,
+      perusahaan: 0,
+      cabang: 0,
+      status: 0,
+    };
+    if (r.jenisPerubahan === "User") c.user++;
+    else if (r.jenisPerubahan === "Perusahaan") c.perusahaan++;
+    else if (r.jenisPerubahan === "Cabang") c.cabang++;
+    else {
+      c.status++;
+      statusChangedIds.add(r.deviceId);
+    }
+    countMap.set(r.deviceId, c);
+  }
+
   const devices = await prisma.device.findMany({
     where: {
-      ...WHERE_DEVICE_AKTIF,
       ...(cId ? { companyId: cId } : {}),
       ...(bId ? { branchId: bId } : {}),
+      OR: [
+        WHERE_DEVICE_AKTIF,
+        ...(statusChangedIds.size > 0
+          ? [{ id: { in: Array.from(statusChangedIds) } }]
+          : []),
+      ],
     },
     include: {
       type: { select: { nama: true } },
@@ -759,19 +830,13 @@ export async function getDetailDevices(
     orderBy: { nama: "asc" },
   });
 
-  const riwayat = await ambilRiwayatMentah(start, end);
-
-  const countMap = new Map<number, { user: number; perusahaan: number; cabang: number }>();
-  for (const r of riwayat) {
-    const c = countMap.get(r.deviceId) ?? { user: 0, perusahaan: 0, cabang: 0 };
-    if (r.jenisPerubahan === "User") c.user++;
-    else if (r.jenisPerubahan === "Perusahaan") c.perusahaan++;
-    else c.cabang++;
-    countMap.set(r.deviceId, c);
-  }
-
   return devices.map((d) => {
-    const c = countMap.get(d.id) ?? { user: 0, perusahaan: 0, cabang: 0 };
+    const c = countMap.get(d.id) ?? {
+      user: 0,
+      perusahaan: 0,
+      cabang: 0,
+      status: 0,
+    };
     return {
       id: d.id,
       nama: d.nama,
@@ -785,6 +850,7 @@ export async function getDetailDevices(
       jumlahPerubahanUser: c.user,
       jumlahPerubahanPerusahaan: c.perusahaan,
       jumlahPerubahanCabang: c.cabang,
+      jumlahPerubahanStatus: c.status,
     };
   });
 }
@@ -795,6 +861,8 @@ export async function getRiwayatPerubahan(
   companyId?: number | null,
   branchId?: number | null
 ): Promise<RiwayatPerubahanRow[]> {
+  await requireRole(["Admin"]);
+
   const { start, end } = normalisasiRentang(startDate, endDate);
   const cId = toNullableInt(companyId);
   const bId = toNullableInt(branchId);
@@ -813,6 +881,8 @@ export async function getLaporanRekonsiliasi(
   companyId?: number | null,
   branchId?: number | null,
 ): Promise<LaporanRekonsiliasi> {
+  await requireRole(["Admin"]);
+
   const tId = toNullableInt(typeId);
   const cId = toNullableInt(companyId);
   const bId = toNullableInt(branchId);

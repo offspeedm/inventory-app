@@ -120,7 +120,7 @@ export default async function UserDetailPage({
 
   const serializedAssignments = riwayatPerangkat.map((item) => ({
     id: item.id,
-    tglMulai: item.tglMulai.toISOString(),
+    tglMulai: item.tglMulai ? item.tglMulai.toISOString() : null,
     tglSelesai: item.tglSelesai ? item.tglSelesai.toISOString() : null,
     device: item.device,
   }));

@@ -4,35 +4,51 @@
 import { useState } from "react";
 import ExcelJS from "exceljs";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
+import { DEFAULT_DIVISI } from "@/config/ticket-fields";
+import { normalizeRole } from "@/lib/role";
 import type { UserRow } from "./tabel-user";
 
 type CompanyOption = { id: number; nama: string };
 type BranchOption = { id: number; nama: string; companyId: number | null };
 
+type KolomTemplate = {
+  header: string;
+  width: number;
+  numFmt?: string;
+};
+
 const BIRU_HEADER = "FF2563EB";
 const BORDER_ABU = "FFD1D5DB";
 const MIN_ROWS_VALIDASI = 999;
 
-const DEFAULT_DIVISI_LIST = [
-  "Operational",
-  "Finance - Accounting",
-  "Admin - HR",
-  "Billing",
-  "IT-CI-BD",
-  "Sales",
-  "Management",
-  "Messenger",
-  "Others",
-];
+const USER_ROLE_LIST = ["User", "Admin"];
+const USER_STATUS_LIST = ["Aktif", "Non-Aktif"];
 
-const USER_KOLOM = [
+const USER_KOLOM: KolomTemplate[] = [
   { header: "Nama Lengkap", width: 24 },
   { header: "Email", width: 28 },
-  { header: "No. Telepon", width: 16 },
+  { header: "Password", width: 18, numFmt: "@" },
+  { header: "No. Telepon", width: 16, numFmt: "@" },
+  { header: "Jabatan", width: 20 },
   { header: "Divisi", width: 22 },
+  { header: "Role", width: 14 },
+  { header: "Status", width: 14 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
 ];
+
+const DATE_FORMATTER_WIB = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function formatStatusUser(status: string | null | undefined): string {
+  const s = (status ?? "").trim().toLowerCase();
+  if (s === "non-aktif" || s === "nonaktif") return "Non-Aktif";
+  return "Aktif";
+}
 
 function kolomHuruf(index: number): string {
   let hasil = "";
@@ -121,8 +137,9 @@ function tambahSheetReferensiMaster(
 
   let formulaDivisi: string | null = null;
   if (divisi.length > 0) {
+    const adaKoma = divisi.some((d) => d.includes(","));
     const inline = divisi.join(",");
-    if (inline.length <= 240) {
+    if (!adaKoma && inline.length <= 240) {
       formulaDivisi = `"${inline}"`;
     } else {
       formulaDivisi = daftarkanRange("Divisi", "Ref_Divisi", divisi);
@@ -226,7 +243,13 @@ export function ExportUserButton({
         width: k.width,
       }));
 
-      // Styling Header agar identik dengan template import user
+      USER_KOLOM.forEach((k, idx) => {
+        if (k.numFmt) {
+          sheet.getColumn(idx + 1).numFmt = k.numFmt;
+        }
+      });
+
+      // Styling Header agar identik dengan template Import User
       const headerRow = sheet.getRow(1);
       headerRow.eachCell((cell) => {
         cell.fill = {
@@ -236,6 +259,7 @@ export function ExportUserButton({
         };
         cell.font = { color: { argb: "FFFFFFFF" }, bold: true, size: 11 };
         cell.alignment = { vertical: "middle", horizontal: "left" };
+        cell.numFmt = "@";
         cell.border = {
           top: { style: "thin", color: { argb: BORDER_ABU } },
           bottom: { style: "thin", color: { argb: BORDER_ABU } },
@@ -245,18 +269,23 @@ export function ExportUserButton({
       });
       headerRow.height = 22;
 
-      // Isi Data User sesuai hasil filter aktif (atau keseluruhan jika tanpa filter)
+      // Isi Data User sesuai hasil filter aktif (Password sengaja dikosongkan demi keamanan)
       filteredUsers.forEach((u) => {
         const row = sheet.addRow([
           u.nama ?? "",
           u.email ?? "",
+          "",
           u.noTelp ?? "",
+          u.jabatan ?? "",
           u.divisi ?? "",
+          normalizeRole(u.role),
+          formatStatusUser(u.status),
           u.company?.nama ?? "",
           u.branch?.nama ?? "",
         ]);
 
         row.getCell(3).numFmt = "@";
+        row.getCell(4).numFmt = "@";
 
         row.eachCell({ includeEmpty: true }, (cell) => {
           cell.font = { color: { argb: "FF1E293B" }, size: 10 };
@@ -272,7 +301,7 @@ export function ExportUserButton({
 
       sheet.views = [{ state: "frozen", ySplit: 1 }];
 
-      // Dropdown validasi agar file hasil export siap diedit & di-import kembali
+      // Dropdown validasi agar file hasil export siap dijadikan backup & di-import kembali
       const daftarPerusahaan = companies.map((c) => c.nama);
       const cabangPerPerusahaan: Record<string, string[]> = {};
       for (const comp of companies) {
@@ -281,7 +310,7 @@ export function ExportUserButton({
           .map((b) => b.nama);
       }
 
-      const divisiSet = new Set<string>(DEFAULT_DIVISI_LIST);
+      const divisiSet = new Set<string>(DEFAULT_DIVISI);
       allUsers.forEach((u) => {
         if (u.divisi?.trim()) divisiSet.add(u.divisi.trim());
       });
@@ -301,6 +330,9 @@ export function ExportUserButton({
         daftarDivisi,
       );
 
+      const formulaRole = `"${USER_ROLE_LIST.join(",")}"`;
+      const formulaStatus = `"${USER_STATUS_LIST.join(",")}"`;
+
       terapkanValidasiList(
         sheet,
         "Divisi",
@@ -308,6 +340,22 @@ export function ExportUserButton({
         totalBarisValidasi,
         "Divisi tidak dikenali",
         "Divisi ini tidak ada di daftar standar. Anda tetap bisa melanjutkan bila memang sengaja.",
+      );
+      terapkanValidasiList(
+        sheet,
+        "Role",
+        formulaRole,
+        totalBarisValidasi,
+        "Role tidak valid",
+        "Pilih User atau Admin. Kosongkan bila ingin memakai default User.",
+      );
+      terapkanValidasiList(
+        sheet,
+        "Status",
+        formulaStatus,
+        totalBarisValidasi,
+        "Status tidak valid",
+        "Pilih Aktif atau Non-Aktif. Kosongkan bila ingin memakai default Aktif.",
       );
       terapkanValidasiList(
         sheet,
@@ -330,7 +378,7 @@ export function ExportUserButton({
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const today = new Date().toISOString().slice(0, 10);
+      const today = DATE_FORMATTER_WIB.format(new Date());
       const suffix = hasActiveFilter ? "filter-" : "";
 
       link.href = url;

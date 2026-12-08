@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import {
   getLaporanDevices,
+  getLaporanRekonsiliasi,
   getLaporanTiket,
   getLaporanUsiaDevices,
   type LaporanDevice,
@@ -259,6 +260,8 @@ export function ReportView({
   );
   const [dataUsiaDevices, setDataUsiaDevices] =
     useState<DeviceBaruItem[]>(initialUsiaDevices);
+  const [dataRekonsiliasi, setDataRekonsiliasi] =
+    useState<LaporanRekonsiliasi>(initialRekonsiliasi);
   const [dataTiket, setDataTiket] = useState<LaporanTiket | null>(initialTiket);
   const [error, setError] = useState<string | null>(null);
 
@@ -277,15 +280,18 @@ export function ReportView({
     if (!s || !e) return;
     setLoading(true);
     setError(null);
+    const tahunRek = Number(e.slice(0, 4)) || defaultYear;
     try {
-      const [devices, tiket, usiaDevices] = await Promise.all([
+      const [devices, tiket, usiaDevices, rekonsiliasi] = await Promise.all([
         getLaporanDevices(s, e, b, cId, bId),
         getLaporanTiket(s, e, b, cId, bId),
         getLaporanUsiaDevices(cId, bId),
+        getLaporanRekonsiliasi(tahunRek, null, cId, bId),
       ]);
       setDataDevices(devices);
       setDataTiket(tiket);
       setDataUsiaDevices(usiaDevices);
+      setDataRekonsiliasi(rekonsiliasi);
     } catch (err) {
       console.error("Gagal memuat data laporan:", err);
       setError("Gagal memuat data laporan. Silakan coba lagi.");
@@ -379,11 +385,29 @@ export function ReportView({
 
   function bukaModalStatus(namaStatus: string) {
     if (!dataDevices) return;
-    const items = dataDevices.devicesPeriodeIni.filter(
-      (d) => d.status === namaStatus,
-    );
+    const items =
+      namaStatus === "AKTIF_AVAILABLE"
+        ? dataDevices.devicesPeriodeIni.filter(
+            (d) => d.status === "Aktif" || d.status === "Available",
+          )
+        : namaStatus === "BERMASALAH"
+          ? dataDevices.devicesPeriodeIni.filter(
+              (d) =>
+                d.status === "Rusak" ||
+                d.status === "Perbaikan" ||
+                d.status === "Hilang",
+            )
+          : dataDevices.devicesPeriodeIni.filter(
+              (d) => d.status === namaStatus,
+            );
+    const label =
+      namaStatus === "AKTIF_AVAILABLE"
+        ? "Aktif / Available"
+        : namaStatus === "BERMASALAH"
+          ? "Bermasalah (Rusak / Perbaikan)"
+          : namaStatus;
     setModalData({
-      title: `Perangkat Baru — Status: ${namaStatus}`,
+      title: `Perangkat Baru — Status: ${label}`,
       subtitle: `Periode ${fmtTanggalSingkat(startDate)} – ${fmtTanggalSingkat(endDate)} · ${labelLokasiAktif}`,
       items,
     });
@@ -740,7 +764,7 @@ export function ReportView({
           >
             <Scale className="h-3.5 w-3.5" />
             Rekonsiliasi Tahunan
-            {initialRekonsiliasi.ringkasan.selisih !== 0 && (
+            {dataRekonsiliasi.ringkasan.selisih !== 0 && (
               <span className="rounded-full bg-red-600 px-1.5 py-0.2 text-[10px] text-white">
                 !
               </span>
@@ -846,7 +870,7 @@ export function ReportView({
 
             {deviceSubTab === "rekonsiliasi" && (
               <RekonsiliasiSection
-                initialData={initialRekonsiliasi}
+                initialData={dataRekonsiliasi}
                 defaultYear={defaultYear}
                 companyId={companyId}
                 branchId={branchId}
@@ -869,6 +893,7 @@ export function ReportView({
             dataDevices={dataDevices}
             dataTiket={dataTiket}
             dataUsiaDevices={dataUsiaDevices}
+            dataRekonsiliasi={dataRekonsiliasi}
           />
         )
       ) : (
@@ -1155,17 +1180,18 @@ function LaporanDevicesView({
           format={formatRupiah}
         />
         <KpiCard
-          label="Perangkat Aktif"
+          label="Perangkat Aktif / Available"
           value={data.ringkasan.totalAktif}
           sebelumnya={data.ringkasanSebelumnya?.totalAktif ?? null}
           bandingkan={bandingkan}
-          onClick={() => onKlikStatus("Aktif")}
+          onClick={() => onKlikStatus("AKTIF_AVAILABLE")}
         />
         <KpiCard
           label="Bermasalah (Rusak/Perbaikan)"
           value={data.ringkasan.totalBermasalah}
           sebelumnya={data.ringkasanSebelumnya?.totalBermasalah ?? null}
           bandingkan={bandingkan}
+          onClick={() => onKlikStatus("BERMASALAH")}
         />
       </div>
 

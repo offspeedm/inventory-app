@@ -165,6 +165,16 @@ export function PresentationSlide({
           totalSlides={totalSlides}
         />
       );
+    case "rekonsiliasi":
+      return (
+        <RekonsiliasiSlide
+          theme={theme}
+          config={config}
+          metrics={metrics}
+          slideNum={slideNum}
+          totalSlides={totalSlides}
+        />
+      );
     case "tren-tiket":
       return (
         <TrenSlide
@@ -359,11 +369,17 @@ function CoverSlide({
   config: PresentationConfig;
   metrics: PresentationMetrics;
 }) {
+  const rek = metrics.rekonsiliasi;
+  const nettStr =
+    rek.ringkasan.nettPerubahan > 0
+      ? `+${rek.ringkasan.nettPerubahan}`
+      : String(rek.ringkasan.nettPerubahan);
+
   const highlights = [
     {
       label: "Total Perangkat Aktif",
       value: `${metrics.usia.totalAktif.toLocaleString("id-ID")} unit`,
-      sub: `Rata-rata usia ${metrics.usia.rataRataUsiaTahun.toFixed(1)} tahun`,
+      sub: `Nett ${nettStr} vs ${rek.tahunSebelumnya} · usia ${metrics.usia.rataRataUsiaTahun.toFixed(1)} thn`,
     },
     {
       label: "Pengadaan Perangkat Baru",
@@ -558,19 +574,34 @@ function RingkasanSlide({
             theme={theme}
             label="Total Aset Aktif"
             value={metrics.usia.totalAktif.toLocaleString("id-ID")}
-            subtext={`${metrics.usia.diAtas5Tahun} unit usia > 5 tahun`}
+            subtext={`${metrics.usia.diAtas5Tahun} unit > 5 thn · Selisih rek: ${metrics.rekonsiliasi.ringkasan.selisih === 0 ? "0" : metrics.rekonsiliasi.ringkasan.selisih > 0 ? `+${metrics.rekonsiliasi.ringkasan.selisih}` : metrics.rekonsiliasi.ringkasan.selisih}`}
             subColor={
-              metrics.usia.diAtas5Tahun > 0 ? theme.danger : theme.textMuted
+              metrics.rekonsiliasi.ringkasan.selisih !== 0 ||
+              metrics.usia.diAtas5Tahun > 0
+                ? theme.danger
+                : theme.textMuted
             }
             stripeColor="2563EB"
           />
           <SlideKpiCard
             theme={theme}
-            label="Bermasalah (Baru)"
-            value={d.totalBermasalah.toLocaleString("id-ID")}
-            subtext="Status Rusak / Perbaikan"
-            subColor={d.totalBermasalah > 0 ? theme.danger : theme.success}
-            stripeColor={d.totalBermasalah > 0 ? theme.danger : theme.success}
+            label={`Pengurangan Aset (${metrics.rekonsiliasi.tahun})`}
+            value={
+              metrics.rekonsiliasi.ringkasan.totalPengurangan > 0
+                ? `-${metrics.rekonsiliasi.ringkasan.totalPengurangan.toLocaleString("id-ID")}`
+                : "0"
+            }
+            subtext={`Rusak ${metrics.rekonsiliasi.ringkasan.rusak} · Hilang ${metrics.rekonsiliasi.ringkasan.hilang} · Lainnya ${metrics.rekonsiliasi.ringkasan.disposal}`}
+            subColor={
+              metrics.rekonsiliasi.ringkasan.totalPengurangan > 0
+                ? "EA580C"
+                : theme.success
+            }
+            stripeColor={
+              metrics.rekonsiliasi.ringkasan.totalPengurangan > 0
+                ? "EA580C"
+                : theme.success
+            }
           />
         </div>
 
@@ -1246,17 +1277,29 @@ function DaftarDeviceSlide({
                           backgroundColor:
                             d.status === "Aktif"
                               ? "#dcfce7"
-                              : d.status === "Rusak" ||
-                                  d.status === "Perbaikan"
-                                ? "#ffe4e6"
-                                : "#f1f5f9",
+                              : d.status === "Available"
+                                ? "#e0f2fe"
+                                : d.status === "Perbaikan"
+                                  ? "#fef3c7"
+                                  : d.status === "Dihibahkan"
+                                    ? "#f3e8ff"
+                                    : d.status === "Rusak" ||
+                                        d.status === "Hilang"
+                                      ? "#ffe4e6"
+                                      : "#f1f5f9",
                           color:
                             d.status === "Aktif"
                               ? "#15803d"
-                              : d.status === "Rusak" ||
-                                  d.status === "Perbaikan"
-                                ? "#be123c"
-                                : "#475569",
+                              : d.status === "Available"
+                                ? "#0369a1"
+                                : d.status === "Perbaikan"
+                                  ? "#b45309"
+                                  : d.status === "Dihibahkan"
+                                    ? "#7e22ce"
+                                    : d.status === "Rusak" ||
+                                        d.status === "Hilang"
+                                      ? "#be123c"
+                                      : "#475569",
                         }}
                       >
                         {d.status}
@@ -1446,6 +1489,241 @@ function UsiaDeviceSlide({
                   ))}
                 </tbody>
               </table>
+            )}
+          </div>
+        </div>
+      </div>
+    </SlideFrame>
+  );
+}
+
+/* ==================== SLIDE 7: REKONSILIASI TAHUNAN ==================== */
+function RekonsiliasiSlide({
+  theme,
+  config,
+  metrics,
+  slideNum,
+  totalSlides,
+}: {
+  theme: PresentationTheme;
+  config: PresentationConfig;
+  metrics: PresentationMetrics;
+  slideNum: number;
+  totalSlides: number;
+}) {
+  const rek = metrics.rekonsiliasi;
+  const r = rek.ringkasan;
+  const fmtSign = (n: number) =>
+    n > 0 ? `+${n.toLocaleString("id-ID")}` : n.toLocaleString("id-ID");
+  const visibleRows = rek.perKategori.slice(0, 7);
+  const sisaKategori = rek.perKategori.length - visibleRows.length;
+
+  return (
+    <SlideFrame
+      theme={theme}
+      config={config}
+      metrics={metrics}
+      sectionLabel="Rekonsiliasi Aset Tahunan"
+      title={`Rekonsiliasi & Mutasi Perangkat (${rek.tahunSebelumnya} vs ${rek.tahun})`}
+      slideNum={slideNum}
+      totalSlides={totalSlides}
+    >
+      <div className="flex h-full flex-col gap-3.5">
+        <div className="grid grid-cols-4 gap-4">
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label={`Saldo Awal (31 Des ${rek.tahunSebelumnya})`}
+            value={r.saldoAwal.toLocaleString("id-ID")}
+            subtext={`Unit aktif akhir tahun ${rek.tahunSebelumnya}`}
+            stripeColor={theme.primary}
+          />
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label="Pembelian Baru (+)"
+            value={`+${r.pembelian.toLocaleString("id-ID")}`}
+            subtext={`Pengadaan masuk tahun ${rek.tahun}`}
+            subColor="2563EB"
+            stripeColor="2563EB"
+          />
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label="Total Pengurangan (-)"
+            value={
+              r.totalPengurangan > 0
+                ? `-${r.totalPengurangan.toLocaleString("id-ID")}`
+                : "0"
+            }
+            subtext={`Rusak ${r.rusak} · Hilang ${r.hilang} · Lainnya ${r.disposal}`}
+            subColor={r.totalPengurangan > 0 ? "EA580C" : theme.success}
+            stripeColor="EA580C"
+          />
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label={`Saldo Akhir (31 Des ${rek.tahun})`}
+            value={`${r.saldoAkhirAktual.toLocaleString("id-ID")} (${fmtSign(r.nettPerubahan)})`}
+            subtext={
+              r.selisih === 0
+                ? "Selisih: 0 (Balance)"
+                : `Selisih: ${fmtSign(r.selisih)} (Perlu Audit)`
+            }
+            subColor={r.selisih === 0 ? theme.success : theme.danger}
+            stripeColor={r.selisih === 0 ? theme.success : theme.danger}
+          />
+        </div>
+
+        <div
+          className="flex flex-1 flex-col justify-between overflow-hidden rounded-xl border bg-white p-4 shadow-2xs"
+          style={{ borderColor: hex(theme.border) }}
+        >
+          <div>
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <h3
+                className="text-sm font-bold"
+                style={{ color: hex(theme.primary) }}
+              >
+                Rincian Rekonsiliasi per Kategori Perangkat
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Aktif: Aktif, Available, Perbaikan · Disposal: Dihibahkan, Tidak
+                dipakai, Non-Aktif
+              </span>
+            </div>
+
+            {visibleRows.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">
+                Belum ada data perangkat yang tercatat sampai 31 Desember{" "}
+                {rek.tahun}.
+              </div>
+            ) : (
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr
+                    className="text-white"
+                    style={{ backgroundColor: hex(theme.primary) }}
+                  >
+                    <th className="px-3 py-2 text-left">Kategori</th>
+                    <th className="px-3 py-2 text-right">
+                      Saldo Awal ({rek.tahunSebelumnya})
+                    </th>
+                    <th className="px-3 py-2 text-right">Pembelian (+)</th>
+                    <th className="px-3 py-2 text-right">Rusak (-)</th>
+                    <th className="px-3 py-2 text-right">Hilang (-)</th>
+                    <th className="px-3 py-2 text-right">Disposal (-)</th>
+                    <th className="px-3 py-2 text-right">
+                      Saldo Akhir ({rek.tahun})
+                    </th>
+                    <th className="px-3 py-2 text-center">Selisih</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums">
+                  {visibleRows.map((row, idx) => (
+                    <tr
+                      key={row.kategori}
+                      className={idx % 2 === 1 ? "bg-slate-50/70" : "bg-white"}
+                    >
+                      <td className="px-3 py-2 font-semibold text-slate-800">
+                        {row.kategori}
+                      </td>
+                      <td className="px-3 py-2 text-right text-slate-700">
+                        {row.saldoAwal}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-blue-600">
+                        {row.pembelian > 0 ? `+${row.pembelian}` : "0"}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-orange-600">
+                        {row.rusak > 0 ? `-${row.rusak}` : "0"}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-rose-600">
+                        {row.hilang > 0 ? `-${row.hilang}` : "0"}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-purple-600">
+                        {row.disposal > 0 ? `-${row.disposal}` : "0"}
+                      </td>
+                      <td className="px-3 py-2 text-right font-bold text-emerald-700">
+                        {row.saldoAkhirAktual}
+                        {row.nettPerubahan !== 0 && (
+                          <span
+                            className="ml-1 text-[10px] font-medium"
+                            style={{
+                              color:
+                                row.nettPerubahan > 0
+                                  ? hex(theme.success)
+                                  : hex(theme.danger),
+                            }}
+                          >
+                            ({fmtSign(row.nettPerubahan)})
+                          </span>
+                        )}
+                      </td>
+                      <td
+                        className="px-3 py-2 text-center font-bold"
+                        style={{
+                          color:
+                            row.selisih === 0
+                              ? hex(theme.success)
+                              : hex(theme.danger),
+                        }}
+                      >
+                        {fmtSign(row.selisih)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-slate-200 bg-slate-100/80 font-bold tabular-nums">
+                  <tr>
+                    <td className="px-3 py-2 text-left text-slate-800">
+                      TOTAL
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-800">
+                      {r.saldoAwal}
+                    </td>
+                    <td className="px-3 py-2 text-right text-blue-700">
+                      {r.pembelian > 0 ? `+${r.pembelian}` : "0"}
+                    </td>
+                    <td className="px-3 py-2 text-right text-orange-700">
+                      {r.rusak > 0 ? `-${r.rusak}` : "0"}
+                    </td>
+                    <td className="px-3 py-2 text-right text-rose-700">
+                      {r.hilang > 0 ? `-${r.hilang}` : "0"}
+                    </td>
+                    <td className="px-3 py-2 text-right text-purple-700">
+                      {r.disposal > 0 ? `-${r.disposal}` : "0"}
+                    </td>
+                    <td className="px-3 py-2 text-right text-emerald-700">
+                      {r.saldoAkhirAktual} ({fmtSign(r.nettPerubahan)})
+                    </td>
+                    <td
+                      className="px-3 py-2 text-center"
+                      style={{
+                        color:
+                          r.selisih === 0
+                            ? hex(theme.success)
+                            : hex(theme.danger),
+                      }}
+                    >
+                      {fmtSign(r.selisih)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-slate-500">
+            <span>
+              {sisaKategori > 0
+                ? `Menampilkan ${visibleRows.length} kategori utama (+${sisaKategori} kategori lainnya termasuk pada baris TOTAL).`
+                : `Cut-off perbandingan: 31 Des ${rek.tahunSebelumnya} vs 31 Des ${rek.tahun}.`}
+            </span>
+            {r.tanpaTglBeliCount > 0 && (
+              <span className="font-medium text-amber-700">
+                Catatan: {r.tanpaTglBeliCount} perangkat tanpa tanggal beli
+                menggunakan fallback tanggal input sistem.
+              </span>
             )}
           </div>
         </div>

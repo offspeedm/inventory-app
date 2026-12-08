@@ -1,6 +1,6 @@
 // src/app/api/report/pptx/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 import { generateReportPptxBuffer } from "@/lib/generate-report-pptx";
 import {
   DEFAULT_SELECTED_SLIDES,
@@ -27,9 +27,11 @@ function sanitizeFileName(input: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    await requireSession();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    await requireRole(["Admin"]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    const status = msg.startsWith("Akses ditolak") ? 403 : 401;
+    return NextResponse.json({ error: msg || "Unauthorized" }, { status });
   }
 
   let body: GeneratePptxRequest;

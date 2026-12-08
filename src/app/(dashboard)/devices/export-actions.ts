@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/session";
 export type ExportRiwayatPenggunaRow = {
   deviceId: number;
   serialNumber: string;
+  kodeInventaris: string;
   namaPerangkat: string;
   namaUser: string;
   tglMulai: string;
@@ -16,6 +17,7 @@ export type ExportRiwayatPenggunaRow = {
 export type ExportRiwayatPenempatanRow = {
   deviceId: number;
   serialNumber: string;
+  kodeInventaris: string;
   namaPerangkat: string;
   perusahaan: string;
   cabang: string;
@@ -23,11 +25,24 @@ export type ExportRiwayatPenempatanRow = {
   tglSelesai: string;
 };
 
+export type ExportRiwayatStatusRow = {
+  deviceId: number;
+  serialNumber: string;
+  kodeInventaris: string;
+  namaPerangkat: string;
+  statusLama: string;
+  statusBaru: string;
+  tglEfektif: string;
+  catatan: string;
+};
+
 export type HasilDataExportDevices = {
   tglMulaiPenggunaAktif: Record<number, string>;
   tglMulaiPenempatanAktif: Record<number, string>;
+  tglEfektifStatusAktif: Record<number, string>;
   riwayatPengguna: ExportRiwayatPenggunaRow[];
   riwayatPenempatan: ExportRiwayatPenempatanRow[];
+  riwayatStatus: ExportRiwayatStatusRow[];
 };
 
 const DATE_FORMATTER_WIB = new Intl.DateTimeFormat("en-CA", {
@@ -53,8 +68,10 @@ export async function getDataRiwayatExportDevices(
     return {
       tglMulaiPenggunaAktif: {},
       tglMulaiPenempatanAktif: {},
+      tglEfektifStatusAktif: {},
       riwayatPengguna: [],
       riwayatPenempatan: [],
+      riwayatStatus: [],
     };
   }
 
@@ -64,6 +81,7 @@ export async function getDataRiwayatExportDevices(
       id: true,
       nama: true,
       serialNumber: true,
+      kodeInventaris: true,
       assignments: {
         select: {
           tglMulai: true,
@@ -81,6 +99,15 @@ export async function getDataRiwayatExportDevices(
         },
         orderBy: [{ tglMulai: "asc" }, { id: "asc" }],
       },
+      statusHistories: {
+        select: {
+          statusLama: true,
+          statusBaru: true,
+          tglEfektif: true,
+          catatan: true,
+        },
+        orderBy: [{ tglEfektif: "asc" }, { id: "asc" }],
+      },
     },
   });
 
@@ -88,14 +115,17 @@ export async function getDataRiwayatExportDevices(
 
   const tglMulaiPenggunaAktif: Record<number, string> = {};
   const tglMulaiPenempatanAktif: Record<number, string> = {};
+  const tglEfektifStatusAktif: Record<number, string> = {};
   const riwayatPengguna: ExportRiwayatPenggunaRow[] = [];
   const riwayatPenempatan: ExportRiwayatPenempatanRow[] = [];
+  const riwayatStatus: ExportRiwayatStatusRow[] = [];
 
   for (const id of deviceIds) {
     const dev = deviceMap.get(id);
     if (!dev) continue;
 
     const serialNumber = dev.serialNumber ?? "";
+    const kodeInventaris = dev.kodeInventaris ?? "";
     const namaPerangkat = dev.nama ?? "";
 
     for (const a of dev.assignments) {
@@ -108,6 +138,7 @@ export async function getDataRiwayatExportDevices(
         riwayatPengguna.push({
           deviceId: dev.id,
           serialNumber,
+          kodeInventaris,
           namaPerangkat,
           namaUser: a.user.nama,
           tglMulai: mulai,
@@ -126,6 +157,7 @@ export async function getDataRiwayatExportDevices(
         riwayatPenempatan.push({
           deviceId: dev.id,
           serialNumber,
+          kodeInventaris,
           namaPerangkat,
           perusahaan: p.company?.nama ?? "",
           cabang: p.branch?.nama ?? "",
@@ -134,12 +166,29 @@ export async function getDataRiwayatExportDevices(
         });
       }
     }
+
+    for (const sh of dev.statusHistories) {
+      const tglEfektif = formatTanggalIso(sh.tglEfektif);
+      tglEfektifStatusAktif[dev.id] = tglEfektif;
+      riwayatStatus.push({
+        deviceId: dev.id,
+        serialNumber,
+        kodeInventaris,
+        namaPerangkat,
+        statusLama: sh.statusLama ?? "",
+        statusBaru: sh.statusBaru,
+        tglEfektif,
+        catatan: sh.catatan ?? "",
+      });
+    }
   }
 
   return {
     tglMulaiPenggunaAktif,
     tglMulaiPenempatanAktif,
+    tglEfektifStatusAktif,
     riwayatPengguna,
     riwayatPenempatan,
+    riwayatStatus,
   };
 }

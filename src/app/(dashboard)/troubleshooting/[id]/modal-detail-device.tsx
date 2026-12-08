@@ -34,7 +34,7 @@ export type DeviceModalData = {
   branch: { nama: string } | null;
   assignments: {
     id: number;
-    tglMulai: string;
+    tglMulai: string | null;
     tglSelesai: string | null;
     user: { id: number; nama: string; divisi: string | null } | null;
   }[];
@@ -462,7 +462,19 @@ export function ModalDetailDevice({
                     Pengguna Saat Ini
                   </span>
                   <p className="mt-0.5 text-sm font-medium text-slate-800">
-                    {device.user?.nama || "Belum ditugaskan"}
+                    {device.user?.id ? (
+                      <a
+                        href={`/users/${device.user.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                      >
+                        {device.user.nama}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      "Belum ditugaskan"
+                    )}
                     {device.user?.divisi ? (
                       <span className="block text-xs font-normal text-slate-400">
                         {device.user.divisi}
@@ -474,10 +486,41 @@ export function ModalDetailDevice({
                   <span className="text-xs font-medium text-slate-400">
                     Penempatan
                   </span>
-                  <p className="mt-0.5 text-sm font-medium text-slate-800">
-                    {[device.company?.nama, device.branch?.nama]
-                      .filter(Boolean)
-                      .join(" · ") || "-"}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1 text-sm font-medium text-slate-800">
+                    {device.company?.nama ? (
+                      device.companyId ? (
+                        <a
+                          href={`/perusahaan/${device.companyId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                        >
+                          {device.company.nama}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span>{device.company.nama}</span>
+                      )
+                    ) : null}
+                    {device.company?.nama && device.branch?.nama ? (
+                      <span className="text-slate-400">·</span>
+                    ) : null}
+                    {device.branch?.nama ? (
+                      device.branchId ? (
+                        <a
+                          href={`/cabang/${device.branchId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                        >
+                          {device.branch.nama}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span>{device.branch.nama}</span>
+                      )
+                    ) : null}
+                    {!device.company?.nama && !device.branch?.nama ? "-" : null}
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-center">
@@ -511,7 +554,19 @@ export function ModalDetailDevice({
                           className="py-2.5 first:pt-0 last:pb-0"
                         >
                           <p className="text-sm font-semibold text-slate-800">
-                            {item.user?.nama || "User tidak diketahui"}
+                            {item.user?.id ? (
+                              <a
+                                href={`/users/${item.user.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                              >
+                                {item.user.nama}
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            ) : (
+                              item.user?.nama || "User tidak diketahui"
+                            )}
                           </p>
                           {item.user?.divisi && (
                             <p className="text-xs text-slate-500">
@@ -519,8 +574,8 @@ export function ModalDetailDevice({
                             </p>
                           )}
                           <p className="mt-0.5 text-xs text-slate-400">
-                            {formatTanggal(item.tglMulai)} sampai{" "}
-                            {formatTanggal(item.tglSelesai)}
+                            {item.tglMulai ? formatTanggal(item.tglMulai) : "-"}{" "}
+                            sampai {formatTanggal(item.tglSelesai)}
                           </p>
                         </div>
                       ))}

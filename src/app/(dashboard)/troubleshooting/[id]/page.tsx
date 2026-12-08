@@ -196,7 +196,7 @@ export default async function TicketDetailPage({
         ...deviceDetailRaw,
         assignments: deviceDetailRaw.assignments.map((a) => ({
           ...a,
-          tglMulai: a.tglMulai.toISOString(),
+          tglMulai: a.tglMulai ? a.tglMulai.toISOString() : null,
           tglSelesai: a.tglSelesai ? a.tglSelesai.toISOString() : null,
         })),
         tickets: [
