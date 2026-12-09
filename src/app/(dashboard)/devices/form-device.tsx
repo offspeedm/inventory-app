@@ -12,10 +12,14 @@ import {
   Image as ImageIcon,
   Video,
   CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 import { tambahDevice } from "./actions";
 import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import { BadgeGaransi } from "@/components/badge-garansi";
+import { RupiahInput } from "@/components/rupiah-input";
+import { JENIS_GARANSI_OPTIONS, isTanpaGaransi } from "@/lib/garansi";
 
 type DeviceType = { id: number; nama: string; spesifikasi?: string[] };
 type Company = { id: number; nama: string };
@@ -52,6 +56,10 @@ export function FormDevice({
   const [companyId, setCompanyId] = useState<string>("");
   const [branchId, setBranchId] = useState<string>("");
   const [userId, setUserId] = useState<string>("");
+  const [tglBeli, setTglBeli] = useState<string>("");
+  const [tglGaransiBerakhir, setTglGaransiBerakhir] = useState<string>("");
+  const [jenisGaransi, setJenisGaransi] = useState<string>("");
+  const [vendorGaransi, setVendorGaransi] = useState<string>("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -96,6 +104,20 @@ export function FormDevice({
     [users],
   );
 
+  const jenisGaransiOptions = useMemo(
+    () => JENIS_GARANSI_OPTIONS.map((j) => ({ value: j, label: j })),
+    [],
+  );
+
+  const garansiPreview = {
+    tglBeli: tglBeli || null,
+    tglGaransiBerakhir: tglGaransiBerakhir || null,
+    jenisGaransi: jenisGaransi || null,
+    vendorGaransi: vendorGaransi || null,
+  };
+
+  const tanpaGaransiAktif = isTanpaGaransi(garansiPreview);
+
   const selectedType = deviceTypes.find((t) => t.id === Number(typeId));
   const selectedTypeName = selectedType?.nama;
   const dynamicFields = getFieldsForType(
@@ -139,6 +161,10 @@ export function FormDevice({
     setCompanyId("");
     setBranchId("");
     setUserId("");
+    setTglBeli("");
+    setTglGaransiBerakhir("");
+    setJenisGaransi("");
+    setVendorGaransi("");
     setSelectedFiles([]);
     setErrorMsg(null);
   }
@@ -166,21 +192,17 @@ export function FormDevice({
         </div>
       )}
 
-      <div className="flex justify-end mb-4">
-        <button
-          type="button"
-          onClick={() => {
-            setErrorMsg(null);
-            setOpen(true);
-          }}
-          className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all duration-200 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
-        >
-          <span className="flex items-center justify-center rounded-full bg-white/20 p-0.5 transition-transform duration-200 group-hover:rotate-90">
-            <Plus className="w-4 h-4" />
-          </span>
-          Tambah Perangkat
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setErrorMsg(null);
+          setOpen(true);
+        }}
+        className="inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-transparent bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 sm:w-auto"
+      >
+        <Plus className="h-4 w-4" />
+        Tambah Perangkat
+      </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -368,19 +390,83 @@ export function FormDevice({
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
                     Tgl Beli
                   </label>
-                  <input name="tgl_beli" type="date" className={inputClass} />
+                  <input
+                    name="tgl_beli"
+                    type="date"
+                    value={tglBeli}
+                    onChange={(e) => setTglBeli(e.target.value)}
+                    className={inputClass}
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
                     Harga (Rp)
                   </label>
-                  <input
+                  <RupiahInput
                     name="harga_beli"
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    className={inputClass}
+                    placeholder="mis. 10.000.000"
                   />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                    <ShieldCheck className="h-4 w-4 text-indigo-500" />
+                    Informasi Garansi{" "}
+                    <span className="font-normal text-slate-400">
+                      (opsional)
+                    </span>
+                  </span>
+                  <BadgeGaransi device={garansiPreview} compact />
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Tgl Akhir Garansi
+                    </label>
+                    <input
+                      name="tgl_garansi_berakhir"
+                      type="date"
+                      value={tanpaGaransiAktif ? "" : tglGaransiBerakhir}
+                      onChange={(e) => setTglGaransiBerakhir(e.target.value)}
+                      disabled={tanpaGaransiAktif}
+                      className={
+                        inputClass +
+                        " bg-white disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Jenis Garansi
+                    </label>
+                    <SearchableSelect
+                      name="jenis_garansi"
+                      value={jenisGaransi}
+                      onChange={(val) => {
+                        setJenisGaransi(val);
+                        if (val === "Tanpa Garansi") {
+                          setTglGaransiBerakhir("");
+                        }
+                      }}
+                      options={jenisGaransiOptions}
+                      placeholder="Pilih jenis…"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Vendor / Service Center
+                    </label>
+                    <input
+                      name="vendor_garansi"
+                      value={vendorGaransi}
+                      onChange={(e) => setVendorGaransi(e.target.value)}
+                      placeholder="mis. Dell Resmi / Toko ABC"
+                      className={inputClass + " bg-white"}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -448,7 +534,8 @@ export function FormDevice({
                 <label className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-slate-300 rounded-xl py-5 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 transition-colors">
                   <Upload className="w-5 h-5 text-slate-400" />
                   <span className="text-xs text-slate-500 text-center px-4">
-                    Klik untuk pilih foto, video, atau PDF (bisa lebih dari satu file · maks. 10 MB/file)
+                    Klik untuk pilih foto, video, atau PDF (bisa lebih dari satu
+                    file · maks. 10 MB/file)
                   </span>
                   <input
                     ref={fileInputRef}

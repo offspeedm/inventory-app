@@ -66,7 +66,7 @@ export function PresentasiSection({
 }) {
   const [judul, setJudul] = useState("Laporan Inventaris & IT Support");
   const [subjudul, setSubjudul] = useState(
-    "Ringkasan Performa Perangkat IT, Rekonsiliasi Aset, Usia Perangkat & Troubleshooting",
+    "Ringkasan Performa Perangkat IT, Garansi, Rekonsiliasi Aset & Troubleshooting",
   );
   const [penyaji, setPenyaji] = useState("Tim IT — Pradawa Grup");
   const [themeId, setThemeId] = useState<ThemeId>("pradawa");
@@ -284,8 +284,7 @@ export function PresentasiSection({
       const disposition = res.headers.get("Content-Disposition") ?? "";
       const match = disposition.match(/filename="([^"]+)"/);
       const fileName =
-        match?.[1] ||
-        `Laporan-IT-Pradawa_${startDate}_sd_${endDate}.pptx`;
+        match?.[1] || `Laporan-IT-Pradawa_${startDate}_sd_${endDate}.pptx`;
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -700,7 +699,9 @@ export function PresentasiSection({
                     type="button"
                     onClick={() => setCurrentIdx(idx)}
                     className={`group w-44 shrink-0 text-left transition cursor-pointer ${
-                      isSelected ? "opacity-100" : "opacity-80 hover:opacity-100"
+                      isSelected
+                        ? "opacity-100"
+                        : "opacity-80 hover:opacity-100"
                     }`}
                   >
                     <div

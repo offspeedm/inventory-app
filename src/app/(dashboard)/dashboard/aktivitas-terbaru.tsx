@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { MonitorSmartphone, Wrench, ArrowRight } from "lucide-react";
 import { urgencyColor, statusColor } from "@/config/ticket-fields";
+import { BadgeGaransi } from "@/components/badge-garansi";
 
 type DevicesTerbaru = {
   id: number;
@@ -9,6 +10,11 @@ type DevicesTerbaru = {
   kodeInventaris: string | null;
   status: string;
   tglBeli: Date | null;
+  tglGaransiMulai: string | null;
+  durasiGaransiBulan: number | null;
+  tglGaransiBerakhir: string | null;
+  jenisGaransi: string | null;
+  vendorGaransi: string | null;
   typeNama: string | null;
   companyNama: string | null;
   branchNama: string | null;
@@ -103,7 +109,6 @@ export function AktivitasTerbaru({
                 .join(" · ");
               const meta = [
                 d.typeNama,
-                d.userNama,
                 d.tglBeli ? fmtTanggalBeli(d.tglBeli) : null,
               ]
                 .filter(Boolean)
@@ -122,20 +127,34 @@ export function AktivitasTerbaru({
                       <p className="mt-0.5 truncate text-xs text-slate-400">
                         {meta || "—"}
                       </p>
+                      <p className="mt-1 truncate text-xs">
+                        {d.userNama ? (
+                          <span className="font-bold text-slate-800">
+                            👤 {d.userNama}
+                          </span>
+                        ) : (
+                          <span className="italic text-slate-400">
+                            Belum ada pengguna
+                          </span>
+                        )}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {lokasi || "-"}
+                      </p>
                     </div>
 
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      <span
-                        className={
-                          "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
-                          deviceStatusBadge(d.status)
-                        }
-                      >
-                        {d.status}
-                      </span>
-                      <span className="max-w-[140px] truncate text-[11px] text-slate-400">
-                        {lokasi || "-"}
-                      </span>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <BadgeGaransi device={d} compact />
+                        <span
+                          className={
+                            "inline-block rounded-full px-2 py-0.5 text-[10px] font-medium " +
+                            deviceStatusBadge(d.status)
+                          }
+                        >
+                          {d.status}
+                        </span>
+                      </div>
                     </div>
                   </Link>
                 </li>

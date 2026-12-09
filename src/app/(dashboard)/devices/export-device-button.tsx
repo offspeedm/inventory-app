@@ -5,6 +5,10 @@ import { useState } from "react";
 import ExcelJS from "exceljs";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import { deviceFields, getFieldsForType } from "@/config/device-fields";
+import {
+  JENIS_GARANSI_OPTIONS,
+  hitungTglGaransiBerakhirKey,
+} from "@/lib/garansi";
 import { getDataRiwayatExportDevices } from "./export-actions";
 import type { DeviceItem } from "./tabel-device";
 
@@ -47,6 +51,9 @@ const DEVICE_KOLOM_DASAR: KolomTemplate[] = [
   { header: "Tgl Efektif Status", width: 18, numFmt: "yyyy-mm-dd" },
   { header: "Tanggal Beli", width: 14, numFmt: "yyyy-mm-dd" },
   { header: "Harga Beli", width: 14 },
+  { header: "Tgl Akhir Garansi", width: 18, numFmt: "yyyy-mm-dd" },
+  { header: "Jenis Garansi", width: 20 },
+  { header: "Vendor Garansi", width: 22 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
   { header: "Tgl Mulai Penempatan", width: 20, numFmt: "yyyy-mm-dd" },
@@ -453,6 +460,12 @@ export function ExportDeviceButton({
           ? (dataRiwayat.tglMulaiPenggunaAktif[d.id] ?? "")
           : "";
 
+        const tglAkhirGaransi = hitungTglGaransiBerakhirKey(d) ?? "";
+        const jenisGaransi =
+          d.jenisGaransi ??
+          (d.durasiGaransiBulan === 0 ? "Tanpa Garansi" : "");
+        const vendorGaransi = d.vendorGaransi ?? "";
+
         const row = sheetData.addRow([
           d.kodeInventaris ?? "",
           d.nama ?? "",
@@ -464,6 +477,9 @@ export function ExportDeviceButton({
           tglEfektifStatus,
           formatTanggalWib(d.tglBeli),
           d.hargaBeli !== null && d.hargaBeli !== undefined ? d.hargaBeli : "",
+          tglAkhirGaransi,
+          jenisGaransi,
+          vendorGaransi,
           d.company?.nama ?? "",
           d.branch?.nama ?? "",
           tglMulaiPenempatan,
@@ -576,6 +592,7 @@ export function ExportDeviceButton({
         DEVICE_KOLOM_DASAR.findIndex((k) => k.header === "Jenis") + 1;
       const kolomJenis = kolomHuruf(idxJenis);
       const formulaStatus = `"${STATUS_LIST.join(",")}"`;
+      const formulaJenisGaransi = `"${JENIS_GARANSI_OPTIONS.join(",")}"`;
 
       terapkanValidasiList(
         sheetData,
@@ -594,6 +611,15 @@ export function ExportDeviceButton({
         totalBarisValidasiData,
         "Status tidak dikenali",
         "Pilih status perangkat yang valid. Kosongkan bila ingin memakai default Aktif.",
+      );
+      terapkanValidasiList(
+        sheetData,
+        DEVICE_KOLOM_DASAR,
+        "Jenis Garansi",
+        formulaJenisGaransi,
+        totalBarisValidasiData,
+        "Jenis Garansi tidak dikenali",
+        "Pilih jenis garansi yang tersedia: Resmi / Onsite, Toko / Distributor, atau Tanpa Garansi.",
       );
       terapkanValidasiList(
         sheetData,

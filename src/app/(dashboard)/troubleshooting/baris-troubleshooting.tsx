@@ -453,21 +453,34 @@ export function BarisTiket({
 
       <td className="px-3.5 py-3 text-slate-600 align-middle">
         <p
-          title={ticket.userTerkendala?.nama ?? undefined}
-          className="truncate font-medium text-slate-700"
+          title={ticket.userTerkendala?.nama ?? ticket.user?.nama ?? undefined}
+          className="truncate font-bold text-slate-800"
         >
-          {ticket.userTerkendala?.nama ?? "-"}
+          {ticket.userTerkendala?.nama ?? ticket.user?.nama ?? "-"}
         </p>
-        {ticket.user && ticket.user.nama !== ticket.userTerkendala?.nama && (
+        {ticket.user &&
+          ticket.userTerkendala &&
+          ticket.user.nama !== ticket.userTerkendala.nama && (
+            <p
+              title={`Lapor: ${ticket.user.nama}`}
+              className="truncate text-xs text-slate-400"
+            >
+              Lapor: {ticket.user.nama}
+            </p>
+          )}
+        {(ticket.company?.nama || ticket.branch?.nama) && (
           <p
-            title={`Lapor: ${ticket.user.nama}`}
-            className="truncate text-xs text-slate-400"
+            title={[ticket.company?.nama, ticket.branch?.nama]
+              .filter(Boolean)
+              .join(" · ")}
+            className="mt-0.5 truncate text-xs text-slate-600"
           >
-            Lapor: {ticket.user.nama}
+            {ticket.company?.nama ?? "-"}
+            {ticket.branch?.nama ? ` · ${ticket.branch.nama}` : ""}
           </p>
         )}
         {ticket.divisi && (
-          <p title={ticket.divisi} className="truncate text-xs text-slate-400">
+          <p title={ticket.divisi} className="truncate text-[11px] text-slate-400">
             {ticket.divisi}
           </p>
         )}

@@ -165,6 +165,16 @@ export function PresentationSlide({
           totalSlides={totalSlides}
         />
       );
+    case "garansi-device":
+      return (
+        <GaransiDeviceSlide
+          theme={theme}
+          config={config}
+          metrics={metrics}
+          slideNum={slideNum}
+          totalSlides={totalSlides}
+        />
+      );
     case "rekonsiliasi":
       return (
         <RekonsiliasiSlide
@@ -1236,8 +1246,7 @@ function DaftarDeviceSlide({
                   <th className="w-10 px-3 py-2.5 text-center">No</th>
                   <th className="px-3 py-2.5">Nama Perangkat</th>
                   <th className="px-3 py-2.5">Jenis</th>
-                  <th className="px-3 py-2.5">Perusahaan / Cabang</th>
-                  <th className="px-3 py-2.5">Pengguna</th>
+                  <th className="px-3 py-2.5">Pengguna / Penempatan</th>
                   <th className="px-3 py-2.5 text-center">Tgl Beli</th>
                   <th className="px-3 py-2.5 text-right">Harga Beli</th>
                   <th className="px-3 py-2.5 text-center">Status</th>
@@ -1256,13 +1265,15 @@ function DaftarDeviceSlide({
                       {d.nama}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">{d.jenis}</td>
-                    <td className="max-w-[230px] truncate px-3 py-2.5 text-slate-600">
-                      {d.cabang && d.cabang !== "-"
-                        ? `${d.perusahaan} (${d.cabang})`
-                        : d.perusahaan}
-                    </td>
-                    <td className="max-w-[160px] truncate px-3 py-2.5 text-slate-600">
-                      {d.pengguna}
+                    <td className="max-w-[260px] px-3 py-2 text-slate-600">
+                      <p className="truncate font-bold text-slate-800">
+                        {d.pengguna}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {d.cabang && d.cabang !== "-"
+                          ? `${d.perusahaan} (${d.cabang})`
+                          : d.perusahaan}
+                      </p>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-center text-slate-500">
                       {d.tglBeliStr}
@@ -1450,7 +1461,7 @@ function UsiaDeviceSlide({
                   >
                     <th className="rounded-tl-lg px-3 py-2">Perangkat</th>
                     <th className="px-3 py-2">Jenis</th>
-                    <th className="px-3 py-2">Lokasi / Pengguna</th>
+                    <th className="px-3 py-2">Pengguna / Penempatan</th>
                     <th className="px-3 py-2 text-center">Tgl Beli</th>
                     <th className="rounded-tr-lg px-3 py-2 text-right">Usia</th>
                   </tr>
@@ -1465,9 +1476,15 @@ function UsiaDeviceSlide({
                         {d.nama}
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">{d.jenis}</td>
-                      <td className="max-w-[190px] truncate px-3 py-2.5 text-slate-500">
-                        {d.cabang !== "-" ? d.cabang : d.perusahaan} ·{" "}
-                        {d.pengguna}
+                      <td className="max-w-[190px] px-3 py-2">
+                        <p className="truncate font-bold text-slate-800">
+                          {d.pengguna}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {d.cabang !== "-"
+                            ? `${d.perusahaan} · ${d.cabang}`
+                            : d.perusahaan}
+                        </p>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-center text-slate-500">
                         {d.tglBeliStr}
@@ -1484,6 +1501,193 @@ function UsiaDeviceSlide({
                         }}
                       >
                         {d.usiaLabel}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </div>
+    </SlideFrame>
+  );
+}
+
+/* ==================== SLIDE: STATUS & MONITORING GARANSI ==================== */
+function GaransiDeviceSlide({
+  theme,
+  config,
+  metrics,
+  slideNum,
+  totalSlides,
+}: {
+  theme: PresentationTheme;
+  config: PresentationConfig;
+  metrics: PresentationMetrics;
+  slideNum: number;
+  totalSlides: number;
+}) {
+  const g = metrics.garansi;
+
+  return (
+    <SlideFrame
+      theme={theme}
+      config={config}
+      metrics={metrics}
+      sectionLabel="Monitoring Garansi Aset"
+      title="Status Garansi Perangkat Aktif & Prioritas Tindak Lanjut"
+      slideNum={slideNum}
+      totalSlides={totalSlides}
+    >
+      <div className="flex h-full flex-col gap-4">
+        <div className="grid grid-cols-4 gap-4">
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label="Garansi Aktif"
+            value={g.aktif.toLocaleString("id-ID")}
+            subtext={`Sisa masa garansi > ${g.ambangHari} hari`}
+            subColor={theme.success}
+            stripeColor="10B981"
+          />
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label={`Segera Habis (≤ ${g.ambangHari} Hari)`}
+            value={g.segeraHabis.toLocaleString("id-ID")}
+            subtext={
+              g.segeraHabis > 0
+                ? "Perlu pengecekan / klaim segera"
+                : "Tidak ada unit mendekati habis"
+            }
+            subColor={g.segeraHabis > 0 ? "D97706" : theme.success}
+            stripeColor="F59E0B"
+          />
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label="Garansi Expired"
+            value={g.expired.toLocaleString("id-ID")}
+            subtext={`Tanpa garansi: ${g.tidakBergaransi} unit`}
+            subColor={g.expired > 0 ? theme.danger : theme.textMuted}
+            stripeColor={theme.danger}
+          />
+          <SlideKpiCard
+            theme={theme}
+            compact
+            label="Cakupan Pendataan"
+            value={`${g.persenTerdata}%`}
+            subtext={`${g.sudahTerdata}/${g.totalAktif} terdata · ${g.belumTerdata} belum`}
+            stripeColor={theme.primary}
+          />
+        </div>
+
+        <div className="grid flex-1 grid-cols-12 gap-5 overflow-hidden">
+          <div
+            className="col-span-5 flex flex-col rounded-xl border bg-white p-5 shadow-2xs"
+            style={{ borderColor: hex(theme.border) }}
+          >
+            <h3
+              className="mb-4 text-sm font-bold"
+              style={{ color: hex(theme.primary) }}
+            >
+              Sebaran Status Garansi Perangkat Aktif
+            </h3>
+            {g.totalAktif === 0 ? (
+              <div className="flex flex-1 items-center justify-center text-xs text-slate-400">
+                Belum ada perangkat aktif tercatat.
+              </div>
+            ) : (
+              <div className="flex flex-1 flex-col justify-between py-1">
+                {g.brackets.map((b) => (
+                  <div key={b.key}>
+                    <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+                      <span className="text-slate-700">{b.label}</span>
+                      <span className="text-slate-500">
+                        {b.jumlah} unit ({b.persen}%)
+                      </span>
+                    </div>
+                    <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${b.persen}%`,
+                          backgroundColor: hex(b.color),
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div
+            className="col-span-7 flex flex-col overflow-hidden rounded-xl border bg-white p-5 shadow-2xs"
+            style={{ borderColor: hex(theme.border) }}
+          >
+            <h3
+              className="mb-3 text-sm font-bold"
+              style={{ color: hex(theme.primary) }}
+            >
+              Perangkat Prioritas Garansi (Segera Habis / Expired / Terdekat)
+            </h3>
+            {g.topPrioritas.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center text-xs text-slate-400">
+                Belum ada perangkat yang memiliki tanggal akhir garansi terdata.
+              </div>
+            ) : (
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr
+                    className="text-left text-white"
+                    style={{ backgroundColor: hex(theme.primary) }}
+                  >
+                    <th className="rounded-tl-lg px-3 py-2">Perangkat</th>
+                    <th className="px-3 py-2">Jenis</th>
+                    <th className="px-3 py-2">Pengguna / Penempatan</th>
+                    <th className="px-3 py-2 text-center">Berakhir</th>
+                    <th className="rounded-tr-lg px-3 py-2 text-right">
+                      Status Garansi
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {g.topPrioritas.map((d, idx) => (
+                    <tr
+                      key={d.id}
+                      className={idx % 2 === 1 ? "bg-slate-50/70" : "bg-white"}
+                    >
+                      <td className="max-w-[155px] truncate px-3 py-2.5 font-semibold text-slate-800">
+                        {d.nama}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">{d.jenis}</td>
+                      <td className="max-w-[175px] px-3 py-2">
+                        <p className="truncate font-bold text-slate-800">
+                          {d.pengguna}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {d.cabang !== "-"
+                            ? `${d.perusahaan} · ${d.cabang}`
+                            : d.perusahaan}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-center text-slate-500">
+                        {d.tglBerakhirStr}
+                      </td>
+                      <td
+                        className="whitespace-nowrap px-3 py-2.5 text-right font-bold"
+                        style={{
+                          color:
+                            d.kode === "expired"
+                              ? hex(theme.danger)
+                              : d.kode === "segera_habis"
+                                ? "#d97706"
+                                : hex(theme.success),
+                        }}
+                      >
+                        {d.statusLabel}
                       </td>
                     </tr>
                   ))}

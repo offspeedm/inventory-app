@@ -12,11 +12,15 @@ import {
   History,
   Paperclip,
   Clock,
+  ShieldCheck,
 } from "lucide-react";
 import { updateDevice, hapusDevice } from "./actions";
 import { hitungUsia, usiaBadgeColor } from "@/lib/format-usia";
 import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import { BadgeGaransi } from "@/components/badge-garansi";
+import { RupiahInput } from "@/components/rupiah-input";
+import { JENIS_GARANSI_OPTIONS, isTanpaGaransi } from "@/lib/garansi";
 
 type DeviceType = { id: number; nama: string; spesifikasi?: string[] };
 type Company = { id: number; nama: string };
@@ -33,6 +37,11 @@ type DeviceRow = {
   serialNumber: string | null;
   tglBeli: Date | null;
   hargaBeli: number | null;
+  tglGaransiMulai: Date | null;
+  durasiGaransiBulan: number | null;
+  tglGaransiBerakhir: Date | null;
+  jenisGaransi: string | null;
+  vendorGaransi: string | null;
   status: string;
   typeId: number | null;
   companyId: number | null;
@@ -120,6 +129,19 @@ export function BarisDevice({
   const [userId, setUserId] = useState<string>(
     device.userId ? String(device.userId) : "",
   );
+  const [tglBeliEdit, setTglBeliEdit] = useState<string>(
+    toDateInput(device.tglBeli),
+  );
+  const [tglGaransiBerakhir, setTglGaransiBerakhir] = useState<string>(
+    toDateInput(device.tglGaransiBerakhir),
+  );
+  const [jenisGaransi, setJenisGaransi] = useState<string>(
+    device.jenisGaransi ??
+      (device.durasiGaransiBulan === 0 ? "Tanpa Garansi" : ""),
+  );
+  const [vendorGaransi, setVendorGaransi] = useState<string>(
+    device.vendorGaransi ?? "",
+  );
 
   function bukaEdit() {
     if (!isAdmin) return;
@@ -129,6 +151,13 @@ export function BarisDevice({
     setCompanyId(device.companyId ? String(device.companyId) : "");
     setBranchId(device.branchId ? String(device.branchId) : "");
     setUserId(device.userId ? String(device.userId) : "");
+    setTglBeliEdit(toDateInput(device.tglBeli));
+    setTglGaransiBerakhir(toDateInput(device.tglGaransiBerakhir));
+    setJenisGaransi(
+      device.jenisGaransi ??
+        (device.durasiGaransiBulan === 0 ? "Tanpa Garansi" : ""),
+    );
+    setVendorGaransi(device.vendorGaransi ?? "");
     setEditing(true);
   }
 
@@ -171,6 +200,20 @@ export function BarisDevice({
     () => users.map((u) => ({ value: String(u.id), label: u.nama })),
     [users],
   );
+
+  const jenisGaransiOptions = useMemo(
+    () => JENIS_GARANSI_OPTIONS.map((j) => ({ value: j, label: j })),
+    [],
+  );
+
+  const garansiPreviewEdit = {
+    tglBeli: tglBeliEdit || null,
+    tglGaransiBerakhir: tglGaransiBerakhir || null,
+    jenisGaransi: jenisGaransi || null,
+    vendorGaransi: vendorGaransi || null,
+  };
+
+  const tanpaGaransiAktif = isTanpaGaransi(garansiPreviewEdit);
 
   const selectedType = deviceTypes.find((t) => t.id === Number(typeId));
   const selectedTypeName = selectedType?.nama;
@@ -270,6 +313,10 @@ export function BarisDevice({
       </td>
 
       <td className="px-4 py-3.5 align-top whitespace-nowrap">
+        <BadgeGaransi device={device} compact />
+      </td>
+
+      <td className="px-4 py-3.5 align-top whitespace-nowrap">
         <span
           className={
             "inline-block rounded-full px-2 py-0.5 text-xs font-medium " +
@@ -281,24 +328,33 @@ export function BarisDevice({
       </td>
 
       <td className="max-w-[230px] px-4 py-3.5 align-top text-slate-600 break-words">
-        {device.company?.nama ?? "-"}
-        {device.branch && (
-          <span className="block text-xs text-slate-400">
-            {device.branch.nama}
-          </span>
-        )}
         {device.user ? (
-          <span className="mt-0.5 block text-xs font-medium text-slate-600">
+          <span className="block text-sm font-bold text-slate-800">
             👤 {device.user.nama}
           </span>
         ) : device.lastUser ? (
           <span
             title="Pengguna terakhir sebelum perangkat dilepas/available"
-            className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 ring-1 ring-inset ring-amber-200/80"
+            className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 ring-1 ring-inset ring-amber-200/80"
           >
-            <span>👤 Terakhir: {device.lastUser.nama}</span>
+            <span>
+              👤 Terakhir:{" "}
+              <strong className="font-bold">{device.lastUser.nama}</strong>
+            </span>
           </span>
-        ) : null}
+        ) : (
+          <span className="block text-xs italic text-slate-400">
+            Belum ada pengguna
+          </span>
+        )}
+        <span className="mt-1 block text-xs text-slate-600">
+          {device.company?.nama ?? "-"}
+        </span>
+        {device.branch && (
+          <span className="block text-xs text-slate-400">
+            {device.branch.nama}
+          </span>
+        )}
       </td>
 
       <td className="px-4 py-3.5 align-top whitespace-nowrap">
@@ -536,7 +592,8 @@ export function BarisDevice({
                     <input
                       name="tgl_beli"
                       type="date"
-                      defaultValue={toDateInput(device.tglBeli)}
+                      value={tglBeliEdit}
+                      onChange={(e) => setTglBeliEdit(e.target.value)}
                       className={inputClass}
                     />
                   </div>
@@ -544,15 +601,73 @@ export function BarisDevice({
                     <label className="block text-sm font-medium text-slate-700 mb-1.5">
                       Harga (Rp)
                     </label>
-                    <input
+                    <RupiahInput
+                      key={`harga-${device.id}-${device.hargaBeli ?? ""}`}
                       name="harga_beli"
-                      type="number"
-                      min="0"
-                      defaultValue={
-                        device.hargaBeli ? String(device.hargaBeli) : ""
-                      }
-                      className={inputClass}
+                      defaultValue={device.hargaBeli}
+                      placeholder="mis. 10.000.000"
                     />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                      <ShieldCheck className="h-4 w-4 text-indigo-500" />
+                      Informasi Garansi{" "}
+                      <span className="font-normal text-slate-400">
+                        (opsional)
+                      </span>
+                    </span>
+                    <BadgeGaransi device={garansiPreviewEdit} compact />
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Tgl Akhir Garansi
+                      </label>
+                      <input
+                        name="tgl_garansi_berakhir"
+                        type="date"
+                        value={tanpaGaransiAktif ? "" : tglGaransiBerakhir}
+                        onChange={(e) => setTglGaransiBerakhir(e.target.value)}
+                        disabled={tanpaGaransiAktif}
+                        className={
+                          inputClass +
+                          " bg-white disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Jenis Garansi
+                      </label>
+                      <SearchableSelect
+                        name="jenis_garansi"
+                        value={jenisGaransi}
+                        onChange={(val) => {
+                          setJenisGaransi(val);
+                          if (val === "Tanpa Garansi") {
+                            setTglGaransiBerakhir("");
+                          }
+                        }}
+                        options={jenisGaransiOptions}
+                        placeholder="Pilih jenis…"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Vendor / Service Center
+                      </label>
+                      <input
+                        name="vendor_garansi"
+                        value={vendorGaransi}
+                        onChange={(e) => setVendorGaransi(e.target.value)}
+                        placeholder="mis. Dell Resmi / Toko ABC"
+                        className={inputClass + " bg-white"}
+                      />
+                    </div>
                   </div>
                 </div>
 

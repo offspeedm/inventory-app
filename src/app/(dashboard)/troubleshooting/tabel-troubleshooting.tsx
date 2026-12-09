@@ -18,6 +18,7 @@ import {
   Calendar,
 } from "lucide-react";
 import { BarisTiket } from "./baris-troubleshooting";
+import { FormTiket } from "./form-troubleshooting";
 import { PaginationBar } from "@/components/pagination-bar";
 import {
   KATEGORI_MASALAH,
@@ -119,7 +120,10 @@ function getWibDateString(val: Date | string | null | undefined): string {
   return WIB_DATE_FORMATTER.format(d);
 }
 
-function getMonthDateRange(year: number, month: number): {
+function getMonthDateRange(
+  year: number,
+  month: number,
+): {
   from: string;
   to: string;
 } {
@@ -1050,32 +1054,41 @@ export function TabelTiket({
         )}
       </div>
 
-      {/* ================= TEXTBOX SEARCH ================= */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Cari no tiket, judul, kendala, perangkat, pelapor, teknisi..."
-          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
+      {/* ================= TEXTBOX SEARCH + TOMBOL TAMBAH ================= */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            aria-label="Hapus pencarian"
-            className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
+            placeholder="Cari no tiket, judul, kendala, perangkat, pelapor, teknisi..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        <FormTiket
+          companies={companies}
+          branches={branches}
+          devices={devices}
+          users={users}
+        />
       </div>
 
       {/* Info jumlah data */}
@@ -1150,7 +1163,7 @@ export function TabelTiket({
                 </th>
                 <th className="px-3.5 py-3 whitespace-nowrap">
                   <SortButton
-                    label="Pelapor / Terkendala"
+                    label="Pengguna / Penempatan"
                     active={sortField === "pelapor"}
                     dir={sortDir}
                     onClick={() => handleSort("pelapor")}

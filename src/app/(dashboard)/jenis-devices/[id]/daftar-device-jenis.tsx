@@ -281,32 +281,44 @@ export function DaftarDeviceJenis({
                       </span>
                     </div>
 
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                      {(d.merk || d.tipe) && (
-                        <span>
-                          {[d.merk, d.tipe].filter(Boolean).join(" · ")}
-                        </span>
+                      {(d.merk || d.tipe || d.serialNumber) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                          {(d.merk || d.tipe) && (
+                            <span>
+                              {[d.merk, d.tipe].filter(Boolean).join(" · ")}
+                            </span>
+                          )}
+                          {d.serialNumber && (
+                            <span className="font-mono text-slate-500">
+                              SN: {d.serialNumber}
+                            </span>
+                          )}
+                        </div>
                       )}
-                      {d.serialNumber && (
-                        <span className="font-mono text-slate-500">
-                          SN: {d.serialNumber}
-                        </span>
-                      )}
-                      {d.user && (
-                        <span className="inline-flex items-center gap-1 text-slate-600">
-                          <User className="h-3.5 w-3.5 text-slate-400" />
-                          {d.user.nama}
-                        </span>
-                      )}
-                      {(d.company || d.branch) && (
-                        <span className="inline-flex items-center gap-1 text-slate-500">
-                          <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                          {[d.company?.nama, d.branch?.nama]
-                            .filter(Boolean)
-                            .join(" - ")}
-                        </span>
-                      )}
-                    </div>
+                      <div className="mt-1.5 space-y-0.5 text-xs">
+                        <p className="inline-flex items-center gap-1">
+                          <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          {d.user ? (
+                            <span className="font-bold text-slate-800">
+                              {d.user.nama}
+                            </span>
+                          ) : (
+                            <span className="italic text-slate-400">
+                              Belum ada pengguna
+                            </span>
+                          )}
+                        </p>
+                        {(d.company || d.branch) && (
+                          <p className="flex items-center gap-1 text-slate-500">
+                            <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>
+                              {[d.company?.nama, d.branch?.nama]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          </p>
+                        )}
+                      </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">

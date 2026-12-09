@@ -17,8 +17,10 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { BarisDevice } from "./baris-device";
+import { FormDevice } from "./form-device";
 import { PaginationBar } from "@/components/pagination-bar";
 import { ExportDeviceButton } from "./export-device-button";
+import { evaluasiGaransi, type InfoGaransi } from "@/lib/garansi";
 
 export type DeviceItem = {
   id: number;
@@ -29,6 +31,11 @@ export type DeviceItem = {
   serialNumber: string | null;
   tglBeli: Date | null;
   hargaBeli: number | null;
+  tglGaransiMulai: Date | null;
+  durasiGaransiBulan: number | null;
+  tglGaransiBerakhir: Date | null;
+  jenisGaransi: string | null;
+  vendorGaransi: string | null;
   status: string;
   keterangan: string | null;
   typeId: number | null;
@@ -53,7 +60,13 @@ type TabelDeviceProps = {
   isAdmin?: boolean;
 };
 
-type SortField = "nama" | "jenis" | "usia" | "status" | "penempatan";
+type SortField =
+  | "nama"
+  | "jenis"
+  | "usia"
+  | "garansi"
+  | "status"
+  | "penempatan";
 type SortDir = "asc" | "desc";
 type UserStateFilter = "" | "ada" | "kosong_ada_terakhir" | "belum_pernah";
 
@@ -168,6 +181,7 @@ export function TabelDevice({
       s === "nama" ||
       s === "jenis" ||
       s === "usia" ||
+      s === "garansi" ||
       s === "status" ||
       s === "penempatan"
     ) {
@@ -400,6 +414,12 @@ export function TabelDevice({
   const sortedDevices = useMemo(() => {
     const copy = [...filteredDevices];
     const dir = sortDir === "asc" ? 1 : -1;
+    const garansiById =
+      sortField === "garansi"
+        ? new Map<number, InfoGaransi>(
+            copy.map((d) => [d.id, evaluasiGaransi(d)]),
+          )
+        : null;
 
     copy.sort((a, b) => {
       if (sortField === "nama") {
@@ -416,8 +436,10 @@ export function TabelDevice({
       if (sortField === "penempatan") {
         const userA = a.user?.nama ?? a.lastUser?.nama ?? "";
         const userB = b.user?.nama ?? b.lastUser?.nama ?? "";
-        const penA = `${a.company?.nama ?? ""} ${a.branch?.nama ?? ""} ${userA}`;
-        const penB = `${b.company?.nama ?? ""} ${b.branch?.nama ?? ""} ${userB}`;
+        if (!userA && userB) return 1;
+        if (userA && !userB) return -1;
+        const penA = `${userA} ${a.company?.nama ?? ""} ${a.branch?.nama ?? ""}`.trim();
+        const penB = `${userB} ${b.company?.nama ?? ""} ${b.branch?.nama ?? ""}`.trim();
         return penA.localeCompare(penB, "id") * dir;
       }
       if (sortField === "usia") {
@@ -427,6 +449,25 @@ export function TabelDevice({
         return (
           (new Date(b.tglBeli).getTime() - new Date(a.tglBeli).getTime()) * dir
         );
+      }
+      if (sortField === "garansi") {
+        const gA = garansiById?.get(a.id);
+        const gB = garansiById?.get(b.id);
+        const sisaA = gA?.sisaHari ?? null;
+        const sisaB = gB?.sisaHari ?? null;
+
+        if (sisaA === null && sisaB === null) {
+          const rankNull = (kode?: string) =>
+            kode === "tidak_bergaransi" ? 0 : 1;
+          const rDiff = rankNull(gA?.kode) - rankNull(gB?.kode);
+          if (rDiff !== 0) return rDiff;
+          return a.nama.localeCompare(b.nama, "id");
+        }
+        if (sisaA === null) return 1;
+        if (sisaB === null) return -1;
+
+        if (sisaA !== sisaB) return (sisaA - sisaB) * dir;
+        return a.nama.localeCompare(b.nama, "id");
       }
       return 0;
     });
@@ -701,31 +742,42 @@ export function TabelDevice({
         )}
       </div>
 
-      {/* ================= TEXTBOX SEARCH ================= */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Cari nama, merk, serial, atau pengguna..."
-          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
+      {/* ================= TEXTBOX SEARCH + TOMBOL TAMBAH ================= */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            aria-label="Hapus pencarian"
-            className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-4 w-4" />
-          </button>
+            placeholder="Cari nama, merk, serial, atau pengguna..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setPage(1);
+              }}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {isAdmin && (
+          <FormDevice
+            deviceTypes={deviceTypes}
+            companies={companies}
+            branches={branches}
+            users={users}
+          />
         )}
       </div>
 
@@ -781,6 +833,14 @@ export function TabelDevice({
                     onClick={() => handleSort("usia")}
                   />
                 </th>
+                <th className="w-40 px-4 py-3">
+                  <SortButton
+                    label="Garansi"
+                    active={sortField === "garansi"}
+                    dir={sortDir}
+                    onClick={() => handleSort("garansi")}
+                  />
+                </th>
                 <th className="w-28 px-4 py-3">
                   <SortButton
                     label="Status"
@@ -791,7 +851,7 @@ export function TabelDevice({
                 </th>
                 <th className="w-56 px-4 py-3">
                   <SortButton
-                    label="Penempatan / Pengguna"
+                    label="Pengguna / Penempatan"
                     active={sortField === "penempatan"}
                     dir={sortDir}
                     onClick={() => handleSort("penempatan")}
@@ -804,7 +864,7 @@ export function TabelDevice({
               {paginatedDevices.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-4 py-12 text-center text-sm text-slate-400"
                   >
                     Tidak ada perangkat yang sesuai dengan filter atau

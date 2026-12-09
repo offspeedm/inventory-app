@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import prisma from "@/lib/prisma";
-import { FormTiket } from "./form-troubleshooting";
 import { TabelTiket } from "./tabel-troubleshooting";
 import { Wrench } from "lucide-react";
 
@@ -77,35 +76,26 @@ export default async function TroubleshootingPage() {
 
   return (
     <div>
-      {/* Header halaman (sejajar dengan menu User) */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-orange-600 text-white shadow-sm">
-            <Wrench className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">
-              Troubleshooting
-            </h1>
-            <p className="text-sm text-slate-500">
-              Total:{" "}
-              <span className="font-semibold text-slate-700">
-                {ticketsFlat.length}
-              </span>{" "}
-              tiket ·{" "}
-              <span className="font-medium text-amber-600">
-                {tiketAktif} aktif
-              </span>
-            </p>
-          </div>
+      {/* Header halaman */}
+      <div className="mb-6 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-orange-600 text-white shadow-sm">
+          <Wrench className="h-6 w-6" />
         </div>
-
-        <FormTiket
-          companies={companies}
-          branches={branches}
-          devices={devices}
-          users={users}
-        />
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">
+            Troubleshooting
+          </h1>
+          <p className="text-sm text-slate-500">
+            Total:{" "}
+            <span className="font-semibold text-slate-700">
+              {ticketsFlat.length}
+            </span>{" "}
+            tiket ·{" "}
+            <span className="font-medium text-amber-600">
+              {tiketAktif} aktif
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Filter Slicer, Search, & Tabel Tiket */}

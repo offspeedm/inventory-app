@@ -55,21 +55,17 @@ export function FormCabang({ companies }: { companies: Company[] }) {
         </div>
       )}
 
-      <div className="flex justify-end mb-4">
-        <button
-          type="button"
-          onClick={() => {
-            setErrorMsg(null);
-            setOpen(true);
-          }}
-          className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/30 transition-all duration-200 hover:from-indigo-700 hover:to-violet-700 hover:shadow-xl hover:shadow-indigo-500/40 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2"
-        >
-          <span className="flex items-center justify-center rounded-full bg-white/20 p-0.5 transition-transform duration-200 group-hover:rotate-90">
-            <Plus className="w-4 h-4" />
-          </span>
-          Tambah Cabang
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setErrorMsg(null);
+          setOpen(true);
+        }}
+        className="inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-transparent bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 sm:w-auto"
+      >
+        <Plus className="h-4 w-4" />
+        Tambah Cabang
+      </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -144,6 +140,7 @@ export function FormCabang({ companies }: { companies: Company[] }) {
                   name="nama"
                   placeholder="mis. Jakarta"
                   required
+                  autoFocus
                   className={inputClass}
                 />
               </div>

@@ -302,7 +302,14 @@ export function DevicesDetailSection({
           a.perusahaan.localeCompare(b.perusahaan, "id") ||
           a.cabang.localeCompare(b.cabang, "id");
       } else if (sortField === "pengguna") {
-        cmp = a.pengguna.localeCompare(b.pengguna, "id");
+        const uA = a.pengguna === "-" ? "" : a.pengguna;
+        const uB = b.pengguna === "-" ? "" : b.pengguna;
+        if (!uA && uB) return 1;
+        if (uA && !uB) return -1;
+        cmp =
+          uA.localeCompare(uB, "id") ||
+          a.perusahaan.localeCompare(b.perusahaan, "id") ||
+          a.cabang.localeCompare(b.cabang, "id");
       } else if (sortField === "jumlahPerubahanUser") {
         cmp = a.jumlahPerubahanUser - b.jumlahPerubahanUser;
       } else if (sortField === "jumlahPerubahanPerusahaan") {
@@ -855,16 +862,7 @@ export function DevicesDetailSection({
                     </th>
                     <th className="px-3 py-2.5">
                       <SortButton
-                        label="Perusahaan & Cabang"
-                        field="perusahaan"
-                        sortField={sortField}
-                        sortDir={sortDir}
-                        onClick={toggleSort}
-                      />
-                    </th>
-                    <th className="px-3 py-2.5">
-                      <SortButton
-                        label="Pengguna Saat Ini"
+                        label="Pengguna / Penempatan"
                         field="pengguna"
                         sortField={sortField}
                         sortDir={sortDir}
@@ -942,15 +940,21 @@ export function DevicesDetailSection({
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">
-                        <p className="font-medium text-slate-700">
+                        {d.pengguna !== "-" ? (
+                          <p className="font-bold text-slate-800">
+                            👤 {d.pengguna}
+                          </p>
+                        ) : (
+                          <p className="text-xs italic text-slate-400">
+                            Belum ada pengguna
+                          </p>
+                        )}
+                        <p className="mt-0.5 text-xs text-slate-600">
                           {d.perusahaan}
                         </p>
                         {d.cabang !== "-" && (
                           <p className="text-xs text-slate-400">{d.cabang}</p>
                         )}
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-600">
-                        {d.pengguna}
                       </td>
                       <td className="px-3 py-2.5 text-center">
                         <span

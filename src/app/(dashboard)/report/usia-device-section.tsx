@@ -641,7 +641,7 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
                 <th className="w-12 px-4 py-3">No</th>
                 <th className="px-4 py-3">Perangkat</th>
                 <th className="px-4 py-3">Jenis</th>
-                <th className="px-4 py-3">Penempatan / Pengguna</th>
+                <th className="px-4 py-3">Pengguna / Penempatan</th>
                 <th className="px-4 py-3">Tgl Beli</th>
                 <th className="px-4 py-3">Usia Device</th>
                 <th className="px-4 py-3">Status</th>
@@ -683,15 +683,21 @@ export function UsiaDeviceSection({ devices }: { devices: DeviceBaruItem[] }) {
                       </td>
                       <td className="px-4 py-3 text-slate-600">{d.jenis}</td>
                       <td className="px-4 py-3 text-slate-600">
-                        <div>{d.perusahaan}</div>
+                        {d.pengguna !== "-" ? (
+                          <div className="font-bold text-slate-800">
+                            👤 {d.pengguna}
+                          </div>
+                        ) : (
+                          <div className="text-xs italic text-slate-400">
+                            Belum ada pengguna
+                          </div>
+                        )}
+                        <div className="mt-0.5 text-xs text-slate-600">
+                          {d.perusahaan}
+                        </div>
                         {d.cabang !== "-" && (
                           <div className="text-xs text-slate-400">
                             {d.cabang}
-                          </div>
-                        )}
-                        {d.pengguna !== "-" && (
-                          <div className="text-xs font-medium text-slate-600">
-                            👤 {d.pengguna}
                           </div>
                         )}
                       </td>

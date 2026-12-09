@@ -4,10 +4,12 @@ import prisma from "@/lib/prisma";
 import { LayoutDashboard, MonitorSmartphone, Wrench } from "lucide-react";
 import { KartuKpi } from "./kartu-kpi";
 import { AktivitasTerbaru } from "./aktivitas-terbaru";
+import { MonitoringGaransi } from "./monitoring-garansi";
 import { ChartPerusahaan } from "@/components/charts/chart-perusahaan";
 import { ChartJenis } from "@/components/charts/chart-jenis";
 import { ChartTiket } from "@/components/charts/chart-tiket";
 import { WHERE_DEVICE_AKTIF, WHERE_USER_AKTIF } from "@/lib/status-filter";
+import { parseTanggalGaransiKey } from "@/lib/garansi";
 
 export default async function DashboardPage() {
   const enamBulanLalu = new Date();
@@ -28,6 +30,7 @@ export default async function DashboardPage() {
     deviceGroupCompany,
     deviceGroupType,
     tiket6Bulan,
+    devicesGaransiRaw,
     devicesTerbaruRaw,
     tiketTerbaruRaw,
   ] = await Promise.all([
@@ -66,6 +69,29 @@ export default async function DashboardPage() {
     prisma.ticket.findMany({
       where: { tglLapor: { gte: enamBulanLalu } },
       select: { tglLapor: true },
+    }),
+    prisma.device.findMany({
+      where: WHERE_DEVICE_AKTIF,
+      select: {
+        id: true,
+        nama: true,
+        kodeInventaris: true,
+        merk: true,
+        tipe: true,
+        serialNumber: true,
+        status: true,
+        tglBeli: true,
+        tglGaransiMulai: true,
+        durasiGaransiBulan: true,
+        tglGaransiBerakhir: true,
+        jenisGaransi: true,
+        vendorGaransi: true,
+        type: { select: { nama: true } },
+        company: { select: { nama: true } },
+        branch: { select: { nama: true } },
+        user: { select: { nama: true } },
+      },
+      orderBy: { nama: "asc" },
     }),
     prisma.device.findMany({
       where: WHERE_DEVICE_AKTIF,
@@ -184,12 +210,37 @@ export default async function DashboardPage() {
     jumlah,
   }));
 
+  const devicesGaransi = devicesGaransiRaw.map((d) => ({
+    id: d.id,
+    nama: d.nama,
+    kodeInventaris: d.kodeInventaris,
+    merk: d.merk,
+    tipe: d.tipe,
+    serialNumber: d.serialNumber,
+    status: d.status,
+    tglBeli: parseTanggalGaransiKey(d.tglBeli),
+    tglGaransiMulai: parseTanggalGaransiKey(d.tglGaransiMulai),
+    durasiGaransiBulan: d.durasiGaransiBulan,
+    tglGaransiBerakhir: parseTanggalGaransiKey(d.tglGaransiBerakhir),
+    jenisGaransi: d.jenisGaransi,
+    vendorGaransi: d.vendorGaransi,
+    typeNama: d.type?.nama ?? null,
+    companyNama: d.company?.nama ?? null,
+    branchNama: d.branch?.nama ?? null,
+    userNama: d.user?.nama ?? null,
+  }));
+
   const devicesTerbaru = devicesTerbaruRaw.map((d) => ({
     id: d.id,
     nama: d.nama,
     kodeInventaris: d.kodeInventaris,
     status: d.status,
     tglBeli: d.tglBeli,
+    tglGaransiMulai: parseTanggalGaransiKey(d.tglGaransiMulai),
+    durasiGaransiBulan: d.durasiGaransiBulan,
+    tglGaransiBerakhir: parseTanggalGaransiKey(d.tglGaransiBerakhir),
+    jenisGaransi: d.jenisGaransi,
+    vendorGaransi: d.vendorGaransi,
     typeNama: d.type?.nama ?? null,
     companyNama: d.company?.nama ?? null,
     branchNama: d.branch?.nama ?? null,
@@ -243,6 +294,9 @@ export default async function DashboardPage() {
 
       {/* Kartu KPI */}
       <KartuKpi items={kpi} />
+
+      {/* Monitoring Garansi Perangkat Aktif */}
+      <MonitoringGaransi devices={devicesGaransi} />
 
       {/* Grafik Ringkasan */}
       <div className="grid items-stretch gap-6 lg:grid-cols-2">

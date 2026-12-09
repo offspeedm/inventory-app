@@ -1116,8 +1116,7 @@ function addDaftarDeviceSlide(
       headerCell("No", "center"),
       headerCell("Nama Perangkat"),
       headerCell("Jenis"),
-      headerCell("Perusahaan / Cabang"),
-      headerCell("Pengguna"),
+      headerCell("Pengguna / Penempatan"),
       headerCell("Tgl Beli", "center"),
       headerCell("Harga Beli", "right"),
       headerCell("Status", "center"),
@@ -1142,12 +1141,22 @@ function addDaftarDeviceSlide(
           options: { fontSize: 8.5, fill: { color: bg }, color: theme.textDark },
         },
         {
-          text: truncateText(lokasi, 28),
-          options: { fontSize: 8.5, fill: { color: bg }, color: theme.textDark },
-        },
-        {
-          text: truncateText(d.pengguna, 18),
-          options: { fontSize: 8.5, fill: { color: bg }, color: theme.textDark },
+          text: [
+            {
+              text: truncateText(d.pengguna, 26),
+              options: {
+                fontSize: 8.5,
+                bold: true,
+                color: theme.textDark,
+                breakLine: true,
+              },
+            },
+            {
+              text: truncateText(lokasi, 34),
+              options: { fontSize: 7.5, color: theme.textMuted },
+            },
+          ],
+          options: { fill: { color: bg }, valign: "middle" as const },
         },
         {
           text: d.tglBeliStr,
@@ -1186,7 +1195,7 @@ function addDaftarDeviceSlide(
     x: 0.55,
     y: 1.85,
     w: 12.23,
-    colW: [0.45, 2.25, 1.15, 2.55, 1.75, 1.18, 1.75, 1.15],
+    colW: [0.45, 2.25, 1.15, 4.3, 1.18, 1.75, 1.15],
     rowH: 0.48,
     fontFace: FONT_MAIN,
     border: { type: "solid", pt: 0.5, color: theme.border },
@@ -1412,12 +1421,14 @@ function addUsiaDeviceSlide(
       [
         hdr("Perangkat"),
         hdr("Jenis"),
-        hdr("Lokasi / Pengguna"),
+        hdr("Pengguna / Penempatan"),
         hdr("Tgl Beli", "center"),
         hdr("Usia", "right"),
       ],
       ...u.topTertua.map((d, idx) => {
         const bg = idx % 2 === 1 ? "F8FAFC" : "FFFFFF";
+        const lokasi =
+          d.cabang !== "-" ? `${d.perusahaan} · ${d.cabang}` : d.perusahaan;
         return [
           {
             text: truncateText(d.nama, 20),
@@ -1428,8 +1439,22 @@ function addUsiaDeviceSlide(
             options: { fontSize: 8.5, fill: { color: bg }, color: theme.textDark },
           },
           {
-            text: truncateText(`${d.cabang !== "-" ? d.cabang : d.perusahaan} · ${d.pengguna}`, 24),
-            options: { fontSize: 8, fill: { color: bg }, color: theme.textMuted },
+            text: [
+              {
+                text: truncateText(d.pengguna, 20),
+                options: {
+                  fontSize: 8,
+                  bold: true,
+                  color: theme.textDark,
+                  breakLine: true,
+                },
+              },
+              {
+                text: truncateText(lokasi, 24),
+                options: { fontSize: 7, color: theme.textMuted },
+              },
+            ],
+            options: { fill: { color: bg }, valign: "middle" as const },
           },
           {
             text: d.tglBeliStr,
@@ -1454,6 +1479,294 @@ function addUsiaDeviceSlide(
       y: 3.12,
       w: 6.22,
       colW: [1.62, 0.9, 1.85, 0.95, 0.9],
+      rowH: 0.48,
+      fontFace: FONT_MAIN,
+      border: { type: "solid", pt: 0.5, color: theme.border },
+      margin: [2, 4, 2, 4],
+    });
+  }
+}
+
+function addGaransiDeviceSlide(
+  pptx: PptxGenJS,
+  theme: PresentationTheme,
+  config: PresentationConfig,
+  metrics: PresentationMetrics,
+  slideNum: number,
+  totalSlides: number,
+  hasLogo: boolean,
+) {
+  const g = metrics.garansi;
+  if (!g) return;
+
+  const slide = createContentSlide(
+    pptx,
+    theme,
+    config,
+    metrics,
+    "Monitoring Garansi Aset",
+    "Status Garansi Perangkat Aktif & Prioritas Tindak Lanjut",
+    slideNum,
+    totalSlides,
+    hasLogo,
+  );
+
+  const cardW = 2.91;
+  const gap = 0.2;
+  const cards = [
+    {
+      label: "Garansi Aktif",
+      value: g.aktif.toLocaleString("id-ID"),
+      subtext: `Sisa masa garansi > ${g.ambangHari} hari`,
+      subColor: theme.success,
+      stripeColor: "10B981",
+    },
+    {
+      label: `Segera Habis (<= ${g.ambangHari} Hari)`,
+      value: g.segeraHabis.toLocaleString("id-ID"),
+      subtext:
+        g.segeraHabis > 0
+          ? "Perlu pengecekan / klaim segera"
+          : "Tidak ada unit mendekati habis",
+      subColor: g.segeraHabis > 0 ? "D97706" : theme.success,
+      stripeColor: "F59E0B",
+    },
+    {
+      label: "Garansi Expired",
+      value: g.expired.toLocaleString("id-ID"),
+      subtext: `Tanpa garansi: ${g.tidakBergaransi} unit`,
+      subColor: g.expired > 0 ? theme.danger : theme.textMuted,
+      stripeColor: theme.danger,
+    },
+    {
+      label: "Cakupan Pendataan",
+      value: `${g.persenTerdata}%`,
+      subtext: `${g.sudahTerdata}/${g.totalAktif} terdata · ${g.belumTerdata} belum`,
+      stripeColor: theme.primary,
+    },
+  ];
+
+  cards.forEach((c, idx) =>
+    addKpiCard(pptx, slide, theme, {
+      x: 0.55 + idx * (cardW + gap),
+      y: 1.18,
+      w: cardW,
+      h: 1.2,
+      ...c,
+    }),
+  );
+
+  // Left Card: Sebaran Status Garansi
+  slide.addShape(pptx.ShapeType.roundRect, {
+    x: 0.55,
+    y: 2.55,
+    w: 5.45,
+    h: 4.25,
+    rectRadius: 0.08,
+    fill: { color: theme.cardBg },
+    line: { color: theme.border, width: 0.75 },
+  });
+
+  slide.addText("Sebaran Status Garansi Perangkat Aktif", {
+    x: 0.75,
+    y: 2.7,
+    w: 5.05,
+    h: 0.3,
+    fontFace: FONT_MAIN,
+    fontSize: 11.5,
+    bold: true,
+    color: theme.primary,
+    margin: 0,
+  });
+
+  if (g.totalAktif === 0) {
+    slide.addText("Belum ada perangkat aktif tercatat.", {
+      x: 0.75,
+      y: 4.4,
+      w: 5.05,
+      h: 0.4,
+      fontFace: FONT_MAIN,
+      fontSize: 11,
+      color: theme.textMuted,
+      align: "center",
+    });
+  } else {
+    g.brackets.forEach((b, idx) => {
+      const y = 3.16 + idx * 0.68;
+      slide.addText(b.label, {
+        x: 0.75,
+        y,
+        w: 3.3,
+        h: 0.24,
+        fontFace: FONT_MAIN,
+        fontSize: 9.5,
+        bold: true,
+        color: theme.textDark,
+        margin: 0,
+      });
+      slide.addText(`${b.jumlah} unit (${b.persen}%)`, {
+        x: 4.05,
+        y,
+        w: 1.75,
+        h: 0.24,
+        fontFace: FONT_MAIN,
+        fontSize: 9.5,
+        bold: true,
+        color: theme.textMuted,
+        align: "right",
+        margin: 0,
+      });
+      const trackW = 5.05;
+      slide.addShape(pptx.ShapeType.roundRect, {
+        x: 0.75,
+        y: y + 0.28,
+        w: trackW,
+        h: 0.2,
+        rectRadius: 0.06,
+        fill: { color: "F1F5F9" },
+        line: { type: "none" },
+      });
+      if (b.persen > 0) {
+        const fillW = Math.max(0.14, (trackW * b.persen) / 100);
+        slide.addShape(pptx.ShapeType.roundRect, {
+          x: 0.75,
+          y: y + 0.28,
+          w: fillW,
+          h: 0.2,
+          rectRadius: 0.06,
+          fill: { color: b.color },
+          line: { type: "none" },
+        });
+      }
+    });
+  }
+
+  // Right Card: Top 6 Priority Warranty Devices
+  slide.addShape(pptx.ShapeType.roundRect, {
+    x: 6.2,
+    y: 2.55,
+    w: 6.58,
+    h: 4.25,
+    rectRadius: 0.08,
+    fill: { color: theme.cardBg },
+    line: { color: theme.border, width: 0.75 },
+  });
+
+  slide.addText("Perangkat Prioritas Garansi (Segera Habis / Expired)", {
+    x: 6.4,
+    y: 2.7,
+    w: 6.18,
+    h: 0.3,
+    fontFace: FONT_MAIN,
+    fontSize: 11.5,
+    bold: true,
+    color: theme.primary,
+    margin: 0,
+  });
+
+  if (g.topPrioritas.length === 0) {
+    slide.addText(
+      "Belum ada perangkat dengan data tanggal akhir garansi.",
+      {
+        x: 6.4,
+        y: 4.4,
+        w: 6.18,
+        h: 0.4,
+        fontFace: FONT_MAIN,
+        fontSize: 10.5,
+        color: theme.textMuted,
+        align: "center",
+      },
+    );
+  } else {
+    const hdr = (txt: string, align: "left" | "center" | "right" = "left") => ({
+      text: txt,
+      options: {
+        bold: true,
+        fontSize: 8.5,
+        color: "FFFFFF",
+        fill: { color: theme.primary },
+        align,
+        valign: "middle" as const,
+      },
+    });
+    const rows: PptxGenJS.TableRow[] = [
+      [
+        hdr("Perangkat"),
+        hdr("Jenis"),
+        hdr("Pengguna / Penempatan"),
+        hdr("Berakhir", "center"),
+        hdr("Status Garansi", "right"),
+      ],
+      ...g.topPrioritas.map((d, idx) => {
+        const bg = idx % 2 === 1 ? "F8FAFC" : "FFFFFF";
+        const lokasi =
+          d.cabang !== "-" ? `${d.perusahaan} · ${d.cabang}` : d.perusahaan;
+        return [
+          {
+            text: truncateText(d.nama, 18),
+            options: {
+              fontSize: 8.5,
+              bold: true,
+              fill: { color: bg },
+              color: theme.textDark,
+            },
+          },
+          {
+            text: truncateText(d.jenis, 11),
+            options: { fontSize: 8.5, fill: { color: bg }, color: theme.textDark },
+          },
+          {
+            text: [
+              {
+                text: truncateText(d.pengguna, 18),
+                options: {
+                  fontSize: 8,
+                  bold: true,
+                  color: theme.textDark,
+                  breakLine: true,
+                },
+              },
+              {
+                text: truncateText(lokasi, 22),
+                options: { fontSize: 7, color: theme.textMuted },
+              },
+            ],
+            options: { fill: { color: bg }, valign: "middle" as const },
+          },
+          {
+            text: d.tglBerakhirStr,
+            options: {
+              fontSize: 8,
+              align: "center" as const,
+              fill: { color: bg },
+              color: theme.textMuted,
+            },
+          },
+          {
+            text: truncateText(d.statusLabel, 24),
+            options: {
+              fontSize: 8,
+              bold: true,
+              align: "right" as const,
+              fill: { color: bg },
+              color:
+                d.kode === "expired"
+                  ? theme.danger
+                  : d.kode === "segera_habis"
+                    ? "D97706"
+                    : theme.success,
+            },
+          },
+        ];
+      }),
+    ];
+
+    slide.addTable(rows, {
+      x: 6.38,
+      y: 3.12,
+      w: 6.22,
+      colW: [1.45, 0.8, 1.55, 0.92, 1.5],
       rowH: 0.48,
       fontFace: FONT_MAIN,
       border: { type: "solid", pt: 0.5, color: theme.border },
@@ -2295,6 +2608,17 @@ export async function generateReportPptxBuffer(
         break;
       case "usia-device":
         addUsiaDeviceSlide(
+          pptx,
+          theme,
+          config,
+          metrics,
+          slideNum,
+          totalSlides,
+          hasLogo,
+        );
+        break;
+      case "garansi-device":
+        addGaransiDeviceSlide(
           pptx,
           theme,
           config,

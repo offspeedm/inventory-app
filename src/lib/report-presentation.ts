@@ -2,6 +2,12 @@
 // Tipe, tema, dan komputasi data terpusat untuk Presentasi Laporan (Web Slideshow & Export PPTX).
 
 import { hitungUsia } from "@/lib/format-usia";
+import {
+  DEFAULT_AMBANG_SEGERA_HABIS_HARI,
+  evaluasiGaransi,
+  formatTanggalGaransiId,
+  type StatusGaransiKode,
+} from "@/lib/garansi";
 import type {
   Breakdown,
   DeviceBaruItem,
@@ -23,6 +29,7 @@ export type SlideId =
   | "distribusi-device"
   | "daftar-device"
   | "usia-device"
+  | "garansi-device"
   | "rekonsiliasi"
   | "tren-tiket"
   | "distribusi-tiket"
@@ -170,6 +177,12 @@ export const SLIDE_CATALOG: {
     desc: "Sebaran usia perangkat aktif & prioritas ganti",
   },
   {
+    id: "garansi-device",
+    label: "Status & Monitoring Garansi",
+    shortLabel: "Garansi",
+    desc: "Cakupan garansi perangkat aktif & daftar segera habis/expired",
+  },
+  {
     id: "rekonsiliasi",
     label: "Rekonsiliasi & Mutasi Aset",
     shortLabel: "Rekonsiliasi",
@@ -226,6 +239,20 @@ export type OldestDeviceItem = {
   tglBeliStr: string;
   usiaLabel: string;
   usiaTahun: number;
+};
+
+export type WarrantyPriorityItem = {
+  id: number;
+  nama: string;
+  jenis: string;
+  perusahaan: string;
+  cabang: string;
+  pengguna: string;
+  tglBerakhirStr: string;
+  statusLabel: string;
+  kode: StatusGaransiKode;
+  jenisGaransi: string;
+  vendorGaransi: string;
 };
 
 export type TopDeviceRow = {
@@ -304,6 +331,19 @@ export type PresentationMetrics = {
     totalNilaiAset: number;
     brackets: AgeBracketItem[];
     topTertua: OldestDeviceItem[];
+  };
+  garansi: {
+    totalAktif: number;
+    sudahTerdata: number;
+    persenTerdata: number;
+    ambangHari: number;
+    aktif: number;
+    segeraHabis: number;
+    expired: number;
+    tidakBergaransi: number;
+    belumTerdata: number;
+    brackets: AgeBracketItem[];
+    topPrioritas: WarrantyPriorityItem[];
   };
   rekonsiliasi: PresentationReconciliation;
   tiket: {
@@ -548,6 +588,149 @@ export function buildPresentationMetrics({
     0,
   );
 
+  // Analisis garansi perangkat aktif (ambang default 90 hari)
+  const ambangGaransiHari = DEFAULT_AMBANG_SEGERA_HABIS_HARI;
+  const enrichedGaransi = dataUsiaDevices.map((d) => ({
+    ...d,
+    garansi: evaluasiGaransi(d, { ambangHari: ambangGaransiHari }),
+  }));
+
+  let garansiAktif = 0;
+  let garansiSegeraHabis = 0;
+  let garansiExpired = 0;
+  let garansiTidak = 0;
+  let garansiBelum = 0;
+
+  for (const item of enrichedGaransi) {
+    switch (item.garansi.kode) {
+      case "aktif":
+        garansiAktif++;
+        break;
+      case "segera_habis":
+        garansiSegeraHabis++;
+        break;
+      case "expired":
+        garansiExpired++;
+        break;
+      case "tidak_bergaransi":
+        garansiTidak++;
+        break;
+      default:
+        garansiBelum++;
+        break;
+    }
+  }
+
+  const garansiSudahTerdata = totalAktifUsia - garansiBelum;
+  const garansiPersenTerdata =
+    totalAktifUsia > 0
+      ? Math.round((garansiSudahTerdata / totalAktifUsia) * 100)
+      : 0;
+
+  const garansiBrackets: AgeBracketItem[] = [
+    {
+      key: "aktif",
+      label: `Garansi Aktif (> ${ambangGaransiHari} hari)`,
+      jumlah: garansiAktif,
+      persen:
+        totalAktifUsia > 0
+          ? Math.round((garansiAktif / totalAktifUsia) * 100)
+          : 0,
+      color: "10B981",
+    },
+    {
+      key: "segera_habis",
+      label: `Segera Habis (1–${ambangGaransiHari} hari)`,
+      jumlah: garansiSegeraHabis,
+      persen:
+        totalAktifUsia > 0
+          ? Math.round((garansiSegeraHabis / totalAktifUsia) * 100)
+          : 0,
+      color: "F59E0B",
+    },
+    {
+      key: "expired",
+      label: "Garansi Expired",
+      jumlah: garansiExpired,
+      persen:
+        totalAktifUsia > 0
+          ? Math.round((garansiExpired / totalAktifUsia) * 100)
+          : 0,
+      color: "E11D48",
+    },
+    {
+      key: "tidak_bergaransi",
+      label: "Tidak Bergaransi",
+      jumlah: garansiTidak,
+      persen:
+        totalAktifUsia > 0
+          ? Math.round((garansiTidak / totalAktifUsia) * 100)
+          : 0,
+      color: "64748B",
+    },
+    {
+      key: "belum_terdata",
+      label: "Belum Terdata",
+      jumlah: garansiBelum,
+      persen:
+        totalAktifUsia > 0
+          ? Math.round((garansiBelum / totalAktifUsia) * 100)
+          : 0,
+      color: "CBD5E1",
+    },
+  ];
+
+  const prioritasGaransiRank = (kode: StatusGaransiKode): number => {
+    switch (kode) {
+      case "segera_habis":
+        return 0;
+      case "expired":
+        return 1;
+      case "aktif":
+        return 2;
+      default:
+        return 3;
+    }
+  };
+
+  const topGaransiPrioritas: WarrantyPriorityItem[] = enrichedGaransi
+    .filter(
+      (d) =>
+        d.garansi.kode === "segera_habis" ||
+        d.garansi.kode === "expired" ||
+        d.garansi.kode === "aktif",
+    )
+    .sort((a, b) => {
+      const rDiff =
+        prioritasGaransiRank(a.garansi.kode) -
+        prioritasGaransiRank(b.garansi.kode);
+      if (rDiff !== 0) return rDiff;
+      if (a.garansi.kode === "expired") {
+        return (
+          (b.garansi.sisaHari ?? Number.MIN_SAFE_INTEGER) -
+          (a.garansi.sisaHari ?? Number.MIN_SAFE_INTEGER)
+        );
+      }
+      return (
+        (a.garansi.sisaHari ?? Number.MAX_SAFE_INTEGER) -
+        (b.garansi.sisaHari ?? Number.MAX_SAFE_INTEGER)
+      );
+    })
+    .slice(0, 6)
+    .map((d) => ({
+      id: d.id,
+      nama: d.nama,
+      jenis: d.jenis,
+      perusahaan: d.perusahaan,
+      cabang: d.cabang,
+      pengguna: d.pengguna,
+      tglBerakhirStr: formatTanggalGaransiId(d.garansi.tglBerakhirAcuan),
+      statusLabel: d.garansi.label,
+      kode: d.garansi.kode,
+      jenisGaransi: d.jenisGaransi ?? "-",
+      vendorGaransi: d.vendorGaransi ?? "-",
+    }));
+
   // Tiket troubleshooting
   const {
     totalTiket,
@@ -638,6 +821,15 @@ export function buildPresentationMetrics({
     autoInsights.push(
       `Dari total ${totalAktifUsia} perangkat aktif (rata-rata usia ${rataRataUsiaTahun.toFixed(1)} tahun), terdapat ${gt5} perangkat berusia > 5 tahun dan ${b3to5} perangkat berusia 3–5 tahun yang perlu diprioritaskan dalam rencana peremajaan.`,
     );
+    if (garansiSegeraHabis > 0) {
+      autoInsights.push(
+        `Status garansi perangkat aktif: ${garansiAktif} aktif, ${garansiSegeraHabis} segera habis dalam ≤ ${ambangGaransiHari} hari (perlu pengecekan/klaim sebelum jatuh tempo), ${garansiExpired} expired, dan ${garansiBelum} belum terdata (cakupan ${garansiPersenTerdata}%).`,
+      );
+    } else if (garansiSudahTerdata > 0) {
+      autoInsights.push(
+        `Status garansi perangkat aktif (cakupan ${garansiPersenTerdata}%): ${garansiAktif} aktif, ${garansiExpired} expired, ${garansiTidak} tanpa garansi, dan ${garansiBelum} unit masih perlu dilengkapi data garansinya.`,
+      );
+    }
   }
 
   const topKat = dataTiket.perKategori[0];
@@ -707,6 +899,19 @@ export function buildPresentationMetrics({
       totalNilaiAset,
       brackets,
       topTertua,
+    },
+    garansi: {
+      totalAktif: totalAktifUsia,
+      sudahTerdata: garansiSudahTerdata,
+      persenTerdata: garansiPersenTerdata,
+      ambangHari: ambangGaransiHari,
+      aktif: garansiAktif,
+      segeraHabis: garansiSegeraHabis,
+      expired: garansiExpired,
+      tidakBergaransi: garansiTidak,
+      belumTerdata: garansiBelum,
+      brackets: garansiBrackets,
+      topPrioritas: topGaransiPrioritas,
     },
     rekonsiliasi: {
       tahun: dataRekonsiliasi.tahun,

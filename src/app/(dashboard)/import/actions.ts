@@ -13,6 +13,7 @@ import {
 } from "@/lib/device-status-history";
 import { requireRole } from "@/lib/auth";
 import { normalizeRole } from "@/lib/session";
+import { JENIS_GARANSI_OPTIONS, isTanpaGaransi } from "@/lib/garansi";
 import {
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
@@ -49,6 +50,10 @@ type ImportDeviceRow = {
   "Tgl Efektif Status"?: string;
   "Tanggal Beli"?: string;
   "Harga Beli"?: string | number;
+  "Tgl Akhir Garansi"?: string;
+  "Tanggal Akhir Garansi"?: string;
+  "Jenis Garansi"?: string;
+  "Vendor Garansi"?: string;
   Perusahaan?: string;
   Cabang?: string;
   "Tgl Mulai Penempatan"?: string;
@@ -85,6 +90,16 @@ type ImportRiwayatStatusRow = {
   Status?: string;
   "Tanggal Efektif"?: string;
   Catatan?: string;
+};
+
+type ImportUpdateGaransiRow = {
+  "No. Seri"?: string;
+  "Kode Inventaris"?: string;
+  "Nama Perangkat"?: string;
+  "Tgl Akhir Garansi"?: string;
+  "Tanggal Akhir Garansi"?: string;
+  "Jenis Garansi"?: string;
+  "Vendor Garansi"?: string;
 };
 
 type ImportTroubleshootRow = {
@@ -201,6 +216,22 @@ function cocokkanStatusDevice(raw: string): string | null {
   const target = raw.trim().toLowerCase();
   return (
     STATUS_DEVICE_VALID.find((s) => s.toLowerCase() === target) ?? null
+  );
+}
+
+function cocokkanJenisGaransi(raw: string): string | null {
+  const normalized = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\/\s*/g, " / ")
+    .replace(/\s+/g, " ");
+
+  if (normalized === "toko distributor") {
+    return "Toko / Distributor";
+  }
+
+  return (
+    JENIS_GARANSI_OPTIONS.find((j) => j.toLowerCase() === normalized) ?? null
   );
 }
 
@@ -503,6 +534,7 @@ export async function importDevices(payload: {
   riwayatPengguna?: ImportRiwayatPenggunaRow[];
   riwayatPenempatan?: ImportRiwayatPenempatanRow[];
   riwayatStatus?: ImportRiwayatStatusRow[];
+  updateGaransi?: ImportUpdateGaransiRow[];
 }): Promise<HasilImport> {
   const session = await requireRole(["Admin"]);
   const actorId = getActorId(session.userId);
@@ -513,6 +545,7 @@ export async function importDevices(payload: {
     riwayatPengguna = [],
     riwayatPenempatan = [],
     riwayatStatus = [],
+    updateGaransi = [],
   } = payload;
 
   const [companies, branches, deviceTypes, users, existingDevices] =
@@ -742,6 +775,42 @@ export async function importDevices(payload: {
       continue;
     }
 
+    const tglAkhirGaransiRaw =
+      bersih(row["Tgl Akhir Garansi"]) || bersih(row["Tanggal Akhir Garansi"]);
+    let tglAkhirGaransiKey: string | null = null;
+    if (tglAkhirGaransiRaw) {
+      tglAkhirGaransiKey = parseTanggalKey(tglAkhirGaransiRaw);
+      if (!tglAkhirGaransiKey) {
+        errors.push({
+          baris,
+          pesan: `[Data] Format Tgl Akhir Garansi "${tglAkhirGaransiRaw}" tidak valid (gunakan YYYY-MM-DD)`,
+        });
+        continue;
+      }
+    }
+
+    const jenisGaransiRaw = bersih(row["Jenis Garansi"]);
+    let jenisGaransi: string | null = null;
+    if (jenisGaransiRaw) {
+      const matchedJenis = cocokkanJenisGaransi(jenisGaransiRaw);
+      if (!matchedJenis) {
+        errors.push({
+          baris,
+          pesan: `[Data] Jenis Garansi "${jenisGaransiRaw}" tidak dikenali (pilih: ${JENIS_GARANSI_OPTIONS.join(", ")})`,
+        });
+        continue;
+      }
+      jenisGaransi = matchedJenis;
+    }
+
+    const vendorGaransi = bersih(row["Vendor Garansi"]) || null;
+    const tanpaGaransi = isTanpaGaransi({ jenisGaransi });
+    const durasiGaransiBulan = tanpaGaransi ? 0 : null;
+    const tglGaransiBerakhir =
+      !tanpaGaransi && tglAkhirGaransiKey
+        ? toDbDateValue(tglAkhirGaransiKey)
+        : null;
+
     const namaPerusahaan = bersih(row["Perusahaan"]);
     let companyId: number | null = null;
     if (namaPerusahaan) {
@@ -806,6 +875,10 @@ export async function importDevices(payload: {
           status,
           tglBeli,
           hargaBeli: hargaParsed,
+          durasiGaransiBulan,
+          tglGaransiBerakhir,
+          jenisGaransi,
+          vendorGaransi,
           typeId,
           companyId,
           branchId,
@@ -1329,6 +1402,130 @@ export async function importDevices(payload: {
         tglEfektif: intent.tglEfektifStatusKey ?? todayWib,
         catatan: "Status terkini saat import",
         changedBy: actorId,
+      });
+    }
+  }
+
+  // ===== TAHAP 5 — Bulk Update Garansi perangkat terdaftar (sheet "Update Garansi") =====
+  for (let i = 0; i < updateGaransi.length; i++) {
+    const baris = i + 2;
+    const row = updateGaransi[i];
+
+    const serial = bersih(row["No. Seri"]);
+    const kodeInv = bersih(row["Kode Inventaris"]);
+    const namaPerangkat = bersih(row["Nama Perangkat"]);
+    const tglAkhirRaw =
+      bersih(row["Tgl Akhir Garansi"]) || bersih(row["Tanggal Akhir Garansi"]);
+    const jenisRaw = bersih(row["Jenis Garansi"]);
+    const vendorRaw = bersih(row["Vendor Garansi"]);
+
+    if (
+      !serial &&
+      !kodeInv &&
+      !namaPerangkat &&
+      !tglAkhirRaw &&
+      !jenisRaw &&
+      !vendorRaw
+    ) {
+      continue;
+    }
+
+    if (!serial && !kodeInv && !namaPerangkat) {
+      errors.push({
+        baris,
+        pesan:
+          "[Update Garansi] No. Seri, Kode Inventaris, atau Nama Perangkat wajib diisi",
+      });
+      continue;
+    }
+
+    if (!tglAkhirRaw && !jenisRaw && !vendorRaw) {
+      errors.push({
+        baris,
+        pesan:
+          "[Update Garansi] Isi minimal Tgl Akhir Garansi, Jenis Garansi, atau Vendor Garansi",
+      });
+      continue;
+    }
+
+    let tglAkhirKey: string | null = null;
+    if (tglAkhirRaw) {
+      tglAkhirKey = parseTanggalKey(tglAkhirRaw);
+      if (!tglAkhirKey) {
+        errors.push({
+          baris,
+          pesan: `[Update Garansi] Format Tgl Akhir Garansi "${tglAkhirRaw}" tidak valid (gunakan YYYY-MM-DD)`,
+        });
+        continue;
+      }
+    }
+
+    let jenisGaransi: string | null = null;
+    if (jenisRaw) {
+      const matchedJenis = cocokkanJenisGaransi(jenisRaw);
+      if (!matchedJenis) {
+        errors.push({
+          baris,
+          pesan: `[Update Garansi] Jenis Garansi "${jenisRaw}" tidak dikenali (pilih: ${JENIS_GARANSI_OPTIONS.join(", ")})`,
+        });
+        continue;
+      }
+      jenisGaransi = matchedJenis;
+    }
+
+    const deviceId = cariDeviceId(
+      serial,
+      kodeInv,
+      namaPerangkat,
+      deviceBySerial,
+      deviceByKode,
+      deviceByNama,
+    );
+    if (!deviceId) {
+      errors.push({
+        baris,
+        pesan: `[Update Garansi] Perangkat "${serial || kodeInv || namaPerangkat}" tidak ditemukan`,
+      });
+      continue;
+    }
+
+    const tanpaGaransi = isTanpaGaransi({ jenisGaransi });
+    const updateData: {
+      tglGaransiBerakhir?: Date | null;
+      durasiGaransiBulan?: number | null;
+      jenisGaransi?: string | null;
+      vendorGaransi?: string | null;
+    } = {};
+
+    if (tanpaGaransi) {
+      updateData.jenisGaransi = "Tanpa Garansi";
+      updateData.durasiGaransiBulan = 0;
+      updateData.tglGaransiBerakhir = null;
+      if (vendorRaw) updateData.vendorGaransi = vendorRaw;
+    } else {
+      if (tglAkhirKey) {
+        updateData.tglGaransiBerakhir = toDbDateValue(tglAkhirKey);
+        updateData.durasiGaransiBulan = null;
+      }
+      if (jenisGaransi) {
+        updateData.jenisGaransi = jenisGaransi;
+        updateData.durasiGaransiBulan = null;
+      }
+      if (vendorRaw) {
+        updateData.vendorGaransi = vendorRaw;
+      }
+    }
+
+    try {
+      await prisma.device.update({
+        where: { id: deviceId },
+        data: updateData,
+      });
+      berhasil++;
+    } catch {
+      errors.push({
+        baris,
+        pesan: "[Update Garansi] Gagal memperbarui garansi perangkat",
       });
     }
   }

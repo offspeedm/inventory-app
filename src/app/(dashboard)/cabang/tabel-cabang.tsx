@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { BarisCabang } from "./baris-cabang";
+import { FormCabang } from "./form-cabang";
 import { PaginationBar } from "@/components/pagination-bar";
 
 type Company = {
@@ -485,34 +486,38 @@ export function TabelCabang({
         )}
       </div>
 
-      {/* Search Bar Full-Width di Bawah Panel Filter */}
-      <div className="relative mb-3">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={cari}
-          onChange={(event) => {
-            setCari(event.target.value);
-            setPage(1);
-          }}
-          placeholder="Cari nama cabang, kota, perusahaan..."
-          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-9 text-sm text-slate-800 shadow-2xs outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-        />
-        {cari && (
-          <button
-            type="button"
-            onClick={() => {
-              setCari("");
-              setDebouncedCari("");
+      {/* Search Bar + Tombol Tambah di Bawah Panel Filter */}
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={cari}
+            onChange={(event) => {
+              setCari(event.target.value);
               setPage(1);
             }}
-            aria-label="Hapus pencarian"
-            title="Hapus pencarian"
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
+            placeholder="Cari nama cabang, kota, perusahaan..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-9 text-sm text-slate-800 shadow-2xs outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          />
+          {cari && (
+            <button
+              type="button"
+              onClick={() => {
+                setCari("");
+                setDebouncedCari("");
+                setPage(1);
+              }}
+              aria-label="Hapus pencarian"
+              title="Hapus pencarian"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {isAdmin && <FormCabang companies={companies} />}
       </div>
 
       <p className="mb-2 text-xs text-slate-400">

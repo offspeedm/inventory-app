@@ -28,6 +28,7 @@ import {
   Network,
   Presentation,
   Scale,
+  ShieldCheck,
   Wrench,
   TrendingUp,
   TrendingDown,
@@ -57,8 +58,10 @@ import {
   TiketDetailModal,
 } from "./tiket-detail-section";
 import { UsiaDeviceSection } from "./usia-device-section";
+import { GaransiDeviceSection } from "./garansi-device-section";
 import { PresentasiSection } from "./presentasi-section";
 import { RekonsiliasiSection } from "./rekonsiliasi-section";
+import { evaluasiGaransi } from "@/lib/garansi";
 
 type Tab = "devices" | "troubleshooting" | "presentasi";
 type DeviceSubTab =
@@ -66,6 +69,7 @@ type DeviceSubTab =
   | "perangkat-baru"
   | "mutasi"
   | "usia-device"
+  | "garansi"
   | "rekonsiliasi";
 type TiketSubTab = "ringkasan" | "daftar-tiket";
 type Preset =
@@ -755,6 +759,32 @@ export function ReportView({
 
           <button
             type="button"
+            onClick={() => setDeviceSubTab("garansi")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+              deviceSubTab === "garansi"
+                ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Garansi Perangkat
+            {(() => {
+              const segeraHabis = dataUsiaDevices.filter(
+                (d) => evaluasiGaransi(d).kode === "segera_habis",
+              ).length;
+              return segeraHabis > 0 ? (
+                <span
+                  title={`${segeraHabis} perangkat segera habis garansi`}
+                  className="rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] text-white"
+                >
+                  {segeraHabis}
+                </span>
+              ) : null;
+            })()}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setDeviceSubTab("rekonsiliasi")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               deviceSubTab === "rekonsiliasi"
@@ -866,6 +896,16 @@ export function ReportView({
 
             {deviceSubTab === "usia-device" && (
               <UsiaDeviceSection devices={dataUsiaDevices} />
+            )}
+
+            {deviceSubTab === "garansi" && (
+              <GaransiDeviceSection
+                devices={dataUsiaDevices}
+                labelLokasi={labelLokasiAktif}
+                onDeviceUpdated={() =>
+                  muatData(startDate, endDate, bandingkan, companyId, branchId)
+                }
+              />
             )}
 
             {deviceSubTab === "rekonsiliasi" && (

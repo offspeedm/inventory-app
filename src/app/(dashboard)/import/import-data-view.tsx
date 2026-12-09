@@ -19,6 +19,7 @@ import {
   type HasilImport,
 } from "./actions";
 import { deviceFields } from "@/config/device-fields";
+import { JENIS_GARANSI_OPTIONS } from "@/lib/garansi";
 import {
   DEFAULT_DIVISI,
   KATEGORI_MASALAH,
@@ -100,6 +101,9 @@ const DEVICE_KOLOM_DASAR: KolomTemplate[] = [
   { header: "Tgl Efektif Status", width: 18, numFmt: "yyyy-mm-dd" },
   { header: "Tanggal Beli", width: 14, numFmt: "yyyy-mm-dd" },
   { header: "Harga Beli", width: 14 },
+  { header: "Tgl Akhir Garansi", width: 18, numFmt: "yyyy-mm-dd" },
+  { header: "Jenis Garansi", width: 20 },
+  { header: "Vendor Garansi", width: 22 },
   { header: "Perusahaan", width: 36 },
   { header: "Cabang", width: 16 },
   { header: "Tgl Mulai Penempatan", width: 20, numFmt: "yyyy-mm-dd" },
@@ -164,6 +168,16 @@ const RIWAYAT_STATUS_KOLOM: KolomTemplate[] = [
   { header: "Status Baru", width: 18 },
   { header: "Tanggal Efektif", width: 16, numFmt: "yyyy-mm-dd" },
   { header: "Catatan", width: 30 },
+];
+
+// ===== Sheet "Update Garansi" (Bulk update perangkat terdaftar) =====
+const UPDATE_GARANSI_KOLOM: KolomTemplate[] = [
+  { header: "No. Seri", width: 16, numFmt: "@" },
+  { header: "Kode Inventaris", width: 20, numFmt: "@" },
+  { header: "Nama Perangkat", width: 24 },
+  { header: "Tgl Akhir Garansi", width: 18, numFmt: "yyyy-mm-dd" },
+  { header: "Jenis Garansi", width: 20 },
+  { header: "Vendor Garansi", width: 22 },
 ];
 
 // ===== Sheet "Data" — Troubleshoot =====
@@ -527,6 +541,7 @@ function tambahDropdownDevice(
   sheetRiwayatPengguna: ExcelJS.Worksheet,
   sheetRiwayatPenempatan: ExcelJS.Worksheet,
   sheetRiwayatStatus: ExcelJS.Worksheet,
+  sheetUpdateGaransi: ExcelJS.Worksheet,
   jumlahSlotSpek: number,
   ranges: {
     rangeJenis: string | null;
@@ -540,6 +555,7 @@ function tambahDropdownDevice(
     DEVICE_KOLOM_DASAR.findIndex((k) => k.header === "Jenis") + 1;
   const kolomJenis = kolomHuruf(idxJenis);
   const formulaStatus = `"${DEVICE_STATUS_LIST.join(",")}"`;
+  const formulaJenisGaransi = `"${JENIS_GARANSI_OPTIONS.join(",")}"`;
 
   terapkanValidasiList(
     sheetData,
@@ -557,6 +573,15 @@ function tambahDropdownDevice(
     formulaStatus,
     "Status tidak dikenali",
     "Pilih status perangkat yang valid. Kosongkan bila ingin memakai default Aktif.",
+  );
+
+  terapkanValidasiList(
+    sheetData,
+    DEVICE_KOLOM_DASAR,
+    "Jenis Garansi",
+    formulaJenisGaransi,
+    "Jenis Garansi tidak dikenali",
+    "Pilih jenis garansi yang tersedia: Resmi / Onsite, Toko / Distributor, atau Tanpa Garansi.",
   );
 
   terapkanValidasiList(
@@ -640,6 +665,15 @@ function tambahDropdownDevice(
     formulaStatus,
     "Status tidak dikenali",
     "Pilih status perangkat yang valid dari daftar.",
+  );
+
+  terapkanValidasiList(
+    sheetUpdateGaransi,
+    UPDATE_GARANSI_KOLOM,
+    "Jenis Garansi",
+    formulaJenisGaransi,
+    "Jenis Garansi tidak dikenali",
+    "Pilih jenis garansi yang tersedia: Resmi / Onsite, Toko / Distributor, atau Tanpa Garansi.",
   );
 }
 
@@ -804,6 +838,11 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
     "Riwayat Status",
     RIWAYAT_STATUS_KOLOM,
   );
+  const sheetUpdateGaransi = tambahSheet(
+    workbook,
+    "Update Garansi",
+    UPDATE_GARANSI_KOLOM,
+  );
 
   const { daftarJenis, adaMapJenis } = tambahSheetDaftarSpesifikasi(
     workbook,
@@ -824,6 +863,7 @@ async function unduhTemplateDevice(ref: DeviceTemplateReferensi) {
     sheetRiwayatPengguna,
     sheetRiwayatPenempatan,
     sheetRiwayatStatus,
+    sheetUpdateGaransi,
     jumlahSlotSpek,
     ranges,
     adaRelasiCabang,
@@ -1020,15 +1060,19 @@ export function ImportDataView({
         const rowsRiwayatStatus = bacaSheetRows(
           workbook.getWorksheet("Riwayat Status"),
         );
+        const rowsUpdateGaransi = bacaSheetRows(
+          workbook.getWorksheet("Update Garansi"),
+        );
 
         if (
           rowsDevice.length === 0 &&
           rowsRiwayatPengguna.length === 0 &&
           rowsRiwayatPenempatan.length === 0 &&
-          rowsRiwayatStatus.length === 0
+          rowsRiwayatStatus.length === 0 &&
+          rowsUpdateGaransi.length === 0
         ) {
           setError(
-            "File tidak berisi data. Isi data pada sheet Data atau salah satu sheet Riwayat.",
+            "File tidak berisi data. Isi data pada sheet Data, sheet Riwayat, atau sheet Update Garansi.",
           );
           setProcessing(false);
           return;
@@ -1039,6 +1083,7 @@ export function ImportDataView({
           riwayatPengguna: rowsRiwayatPengguna as never,
           riwayatPenempatan: rowsRiwayatPenempatan as never,
           riwayatStatus: rowsRiwayatStatus as never,
+          updateGaransi: rowsUpdateGaransi as never,
         });
         setHasil(result);
       } else {
@@ -1124,11 +1169,83 @@ export function ImportDataView({
         </button>
       </div>
 
-      {/* Langkah 1 — Unduh Template */}
+      {/* Langkah 1 — Unggah File */}
+      <div className="mb-6 border-b border-slate-100 pb-6">
+        <div className="mb-4">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] text-white">
+              1
+            </span>
+            Unggah File
+          </h2>
+
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 py-10 hover:border-indigo-400 hover:bg-indigo-50/40">
+            <Upload className="h-6 w-6 text-slate-400" />
+            <span className="text-sm text-slate-500">
+              {file ? file.name : "Klik untuk pilih file .xlsx hasil isian"}
+            </span>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".xlsx"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        {/* Tombol Mulai Import */}
+        <button
+          type="button"
+          onClick={mulaiImport}
+          disabled={!file || processing}
+          className="w-full rounded-lg border border-indigo-600 bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer"
+        >
+          {processing
+            ? "Memproses..."
+            : file
+              ? "Mulai Import"
+              : "Pilih file terlebih dahulu"}
+        </button>
+
+        {/* Pesan error umum */}
+        {error && (
+          <p className="mt-3 flex items-start gap-2 text-sm text-red-600">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          </p>
+        )}
+
+        {/* Hasil import */}
+        {hasil && (
+          <div className="mt-6">
+            <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              {hasil.berhasil} data berhasil diimpor
+              {hasil.gagal > 0 && (
+                <span className="text-red-600">, {hasil.gagal} gagal</span>
+              )}
+            </p>
+
+            {hasil.errors.length > 0 && (
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-red-100 bg-red-50 p-3">
+                <ul className="space-y-1 text-xs text-red-700">
+                  {hasil.errors.map((err, idx) => (
+                    <li key={idx}>
+                      Baris {err.baris}: {err.pesan}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Langkah 2 — Unduh Template */}
       <div className="mb-6 border-b border-slate-100 pb-6">
         <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-800">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] text-white">
-            1
+            2
           </span>
           Unduh Template
         </h2>
@@ -1151,9 +1268,9 @@ export function ImportDataView({
         {tab === "device" && (
           <div className="mb-3 space-y-2 text-sm text-slate-500">
             <p>
-              Template berisi 4 sheet:{" "}
+              Template berisi 5 sheet:{" "}
               <span className="font-medium text-slate-700">Data</span> (kondisi
-              perangkat saat ini + spesifikasi),{" "}
+              perangkat saat ini + garansi + spesifikasi),{" "}
               <span className="font-medium text-slate-700">
                 Riwayat Pengguna
               </span>{" "}
@@ -1161,16 +1278,20 @@ export function ImportDataView({
               <span className="font-medium text-slate-700">
                 Riwayat Penempatan
               </span>{" "}
-              (histori lokasi sebelumnya), dan{" "}
+              (histori lokasi sebelumnya),{" "}
               <span className="font-medium text-slate-700">Riwayat Status</span>{" "}
-              (histori perubahan status perangkat untuk Rekonsiliasi Tahunan).
-              Sheet Riwayat bersifat opsional dan juga dapat dipakai sendiri
-              untuk menambah histori perangkat yang sudah terdaftar.
+              (histori perubahan status perangkat untuk Rekonsiliasi Tahunan),
+              dan{" "}
+              <span className="font-medium text-slate-700">Update Garansi</span>{" "}
+              (untuk melengkapi/memperbarui data garansi perangkat lama secara
+              massal). Sheet tambahan bersifat opsional dan dapat dipakai
+              sendiri tanpa mengisi sheet Data.
             </p>
             <p>
               Kolom <span className="font-medium text-slate-700">Jenis</span>,{" "}
               <span className="font-medium text-slate-700">Status</span> (7
               status aktif/non-aktif terbaru),{" "}
+              <span className="font-medium text-slate-700">Jenis Garansi</span>,{" "}
               <span className="font-medium text-slate-700">Perusahaan</span>,{" "}
               <span className="font-medium text-slate-700">Cabang</span>
               {!userDropdownDibatalkan && (
@@ -1288,7 +1409,7 @@ export function ImportDataView({
       </div>
 
       {/* Format Kolom */}
-      <div className="mb-6 border-b border-slate-100 pb-6">
+      <div className="pb-2">
         <p className="mb-2 text-sm font-semibold text-slate-800">
           Format Kolom
         </p>
@@ -1384,6 +1505,15 @@ export function ImportDataView({
                 <li>
                   <span className="font-medium text-slate-700">Harga Beli</span>{" "}
                   — opsional, angka saja (tanpa huruf)
+                </li>
+                <li>
+                  <span className="font-medium text-slate-700">
+                    Tgl Akhir Garansi, Jenis Garansi, Vendor Garansi
+                  </span>{" "}
+                  — opsional; Tgl Akhir Garansi format YYYY-MM-DD, Jenis Garansi
+                  berupa dropdown ({JENIS_GARANSI_OPTIONS.join(" / ")}; memilih
+                  &quot;Tanpa Garansi&quot; menandai unit Tidak Bergaransi), dan
+                  Vendor Garansi berupa teks bebas
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
@@ -1494,6 +1624,29 @@ export function ImportDataView({
                 </li>
               </ul>
             </div>
+            <div>
+              <p className="mb-1 font-semibold text-slate-700">
+                Sheet &quot;Update Garansi&quot; (opsional — bulk update perangkat
+                lama)
+              </p>
+              <ul className="space-y-1.5">
+                <li>
+                  <span className="font-medium text-slate-700">
+                    No. Seri, Kode Inventaris, atau Nama Perangkat
+                  </span>{" "}
+                  — salah satu wajib diisi untuk mencocokkan perangkat yang
+                  sudah terdaftar di database
+                </li>
+                <li>
+                  <span className="font-medium text-slate-700">
+                    Tgl Akhir Garansi, Jenis Garansi, Vendor Garansi
+                  </span>{" "}
+                  — isi minimal salah satu; dapat dipakai langsung tanpa mengisi
+                  sheet Data untuk melengkapi garansi perangkat lama secara
+                  massal
+                </li>
+              </ul>
+            </div>
           </div>
         )}
 
@@ -1561,76 +1714,6 @@ export function ImportDataView({
           </ul>
         )}
       </div>
-
-      {/* Langkah 2 — Unggah File */}
-      <div className="mb-6">
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] text-white">
-            2
-          </span>
-          Unggah File
-        </h2>
-
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 py-10 hover:border-indigo-400 hover:bg-indigo-50/40">
-          <Upload className="h-6 w-6 text-slate-400" />
-          <span className="text-sm text-slate-500">
-            {file ? file.name : "Klik untuk pilih file .xlsx hasil isian"}
-          </span>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".xlsx"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-        </label>
-      </div>
-
-      {/* Tombol Mulai Import */}
-      <button
-        type="button"
-        onClick={mulaiImport}
-        disabled={!file || processing}
-        className="w-full rounded-lg border border-indigo-600 bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500 cursor-pointer"
-      >
-        {processing
-          ? "Memproses..."
-          : file
-            ? "Mulai Import"
-            : "Pilih file terlebih dahulu"}
-      </button>
-
-      {/* Pesan error umum */}
-      {error && (
-        <p className="mt-3 flex items-start gap-2 text-sm text-red-600">
-          <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
-        </p>
-      )}
-
-      {/* Hasil import */}
-      {hasil && (
-        <div className="mt-6">
-          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-            {hasil.berhasil} data berhasil diimpor
-            {hasil.gagal > 0 && (
-              <span className="text-red-600">, {hasil.gagal} gagal</span>
-            )}
-          </p>
-
-          {hasil.errors.length > 0 && (
-            <div className="max-h-56 overflow-y-auto rounded-lg border border-red-100 bg-red-50 p-3">
-              <ul className="space-y-1 text-xs text-red-700">
-                {hasil.errors.map((err, idx) => (
-                  <li key={idx}>
-                    Baris {err.baris}: {err.pesan}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

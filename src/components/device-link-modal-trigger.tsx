@@ -17,6 +17,8 @@ import {
 import { updateDevice } from "@/app/(dashboard)/devices/actions";
 import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import { BadgeGaransi } from "@/components/badge-garansi";
+import { RupiahInput } from "@/components/rupiah-input";
 
 type Option = { id: number; nama: string };
 type DeviceTypeOption = Option & { spesifikasi?: string[] };
@@ -31,6 +33,11 @@ type DeviceModalData = {
   keterangan: string | null;
   tglBeli: string | null;
   hargaBeli: number | string | null;
+  tglGaransiMulai?: string | null;
+  durasiGaransiBulan?: number | null;
+  tglGaransiBerakhir?: string | null;
+  jenisGaransi?: string | null;
+  vendorGaransi?: string | null;
   status: string;
   typeId: number | null;
   companyId: number | null;
@@ -490,16 +497,11 @@ export function DeviceLinkModalTrigger({
                         <label className="mb-1 block text-xs font-medium text-slate-600">
                           Harga Beli (Rp)
                         </label>
-                        <input
-                          type="number"
-                          min="0"
+                        <RupiahInput
+                          key={`modal-harga-${device.id}-${device.hargaBeli ?? ""}`}
                           name="harga_beli"
-                          defaultValue={
-                            device.hargaBeli != null
-                              ? String(device.hargaBeli)
-                              : ""
-                          }
-                          className={inputClass}
+                          defaultValue={device.hargaBeli}
+                          placeholder="mis. 10.000.000"
                         />
                       </div>
                       <div>
@@ -639,6 +641,14 @@ export function DeviceLinkModalTrigger({
                         <p className="mt-0.5 text-sm font-semibold text-slate-800">
                           {fmtTanggal(device.tglBeli)}
                         </p>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-400">
+                          Status Garansi
+                        </span>
+                        <div className="mt-1">
+                          <BadgeGaransi device={device} compact />
+                        </div>
                       </div>
                       <div>
                         <span className="text-xs text-slate-400">

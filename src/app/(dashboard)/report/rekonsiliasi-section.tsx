@@ -351,7 +351,11 @@ export function RekonsiliasiSection({
 
   // ===== EXPORT PDF =====
   function exportPdf() {
-    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const doc = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+    });
     doc.setFontSize(14);
     doc.setTextColor(15, 23, 42);
     doc.text(
@@ -551,10 +555,10 @@ export function RekonsiliasiSection({
           <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              Terdapat{" "}
-              <strong>{r.tanpaTglBeliCount} perangkat</strong> pada periode ini
-              yang belum memiliki <strong>Tanggal Beli</strong> sehingga
-              menggunakan fallback tanggal input sistem (<code>createdAt</code>
+              Terdapat <strong>{r.tanpaTglBeliCount} perangkat</strong> pada
+              periode ini yang belum memiliki <strong>Tanggal Beli</strong>{" "}
+              sehingga menggunakan fallback tanggal input sistem (
+              <code>createdAt</code>
               ). Klik angka pada tabel untuk melihat penanda peringatan dan
               melengkapi data perangkat.
             </span>
@@ -1021,7 +1025,9 @@ export function RekonsiliasiSection({
                     <DrilldownCellButton
                       value={r.rusak}
                       text={
-                        r.rusak > 0 ? `-${r.rusak.toLocaleString("id-ID")}` : "0"
+                        r.rusak > 0
+                          ? `-${r.rusak.toLocaleString("id-ID")}`
+                          : "0"
                       }
                       colorClass="font-bold text-orange-700 hover:bg-orange-100/70"
                       onClick={() =>
@@ -1309,7 +1315,7 @@ function RekonsiliasiDetailModal({
                     {state.showCategoryColumn && (
                       <th className="px-3 py-2.5">Kategori</th>
                     )}
-                    <th className="px-3 py-2.5">Lokasi &amp; Pengguna</th>
+                    <th className="px-3 py-2.5">Pengguna / Penempatan</th>
                     <th className="px-3 py-2.5 text-center whitespace-nowrap">
                       Tgl Masuk
                     </th>
@@ -1348,13 +1354,23 @@ function RekonsiliasiDetailModal({
                       )}
 
                       <td className="px-3 py-2.5">
-                        <p className="font-medium text-slate-700">
+                        {item.pengguna !== "-" ? (
+                          <p className="font-bold text-slate-800">
+                            👤 {item.pengguna}
+                          </p>
+                        ) : (
+                          <p className="italic text-slate-400">
+                            Belum ada pengguna
+                          </p>
+                        )}
+                        <p className="mt-0.5 text-[11px] text-slate-600">
                           {item.perusahaan}
-                          {item.cabang !== "-" ? ` · ${item.cabang}` : ""}
                         </p>
-                        <p className="text-[11px] text-slate-400">
-                          Pengguna: {item.pengguna}
-                        </p>
+                        {item.cabang !== "-" && (
+                          <p className="text-[11px] text-slate-400">
+                            {item.cabang}
+                          </p>
+                        )}
                       </td>
 
                       <td className="px-3 py-2.5 text-center tabular-nums whitespace-nowrap">

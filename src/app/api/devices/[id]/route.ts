@@ -3,7 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
 import { requireRole, requireSession } from "@/lib/session";
-import { catatRiwayatStatusDevice } from "@/lib/device-status-history";
+import {
+  catatRiwayatStatusDevice,
+  toDbDateValue,
+} from "@/lib/device-status-history";
+import {
+  hitungTglGaransiBerakhirKey,
+  isTanpaGaransi,
+  parseTanggalGaransiKey,
+} from "@/lib/garansi";
 
 export async function GET(
   _req: NextRequest,
@@ -165,6 +173,47 @@ export async function PATCH(
     const nextStatus = toNullableStr(body.status) ?? "Aktif";
     const tglStatusEfektif = toNullableStr(body.tglStatusEfektif);
     const catatanStatus = toNullableStr(body.catatanStatus);
+    const tglBeliKey = parseTanggalGaransiKey(body.tglBeli);
+    const tglBeliDate = tglBeliKey ? toDbDateValue(tglBeliKey) : null;
+
+    const hasWarrantyPayload =
+      "tglGaransiMulai" in body ||
+      "durasiGaransiBulan" in body ||
+      "tglGaransiBerakhir" in body ||
+      "jenisGaransi" in body ||
+      "vendorGaransi" in body;
+
+    let warrantyUpdate: Record<string, unknown> = {};
+    if (hasWarrantyPayload) {
+      const tglMulaiKey = parseTanggalGaransiKey(body.tglGaransiMulai);
+      const tglGaransiMulai = tglMulaiKey ? toDbDateValue(tglMulaiKey) : null;
+      const durasiRaw = toNullableInt(body.durasiGaransiBulan);
+      const durasiValid =
+        durasiRaw !== null && durasiRaw >= 0 ? durasiRaw : null;
+      const jenisGaransi = toNullableStr(body.jenisGaransi);
+      const vendorGaransi = toNullableStr(body.vendorGaransi);
+      const tanpaGaransi = isTanpaGaransi({
+        durasiGaransiBulan: durasiValid,
+        jenisGaransi,
+      });
+      const durasiGaransiBulan = tanpaGaransi ? 0 : durasiValid;
+      const akhirKey = tanpaGaransi
+        ? null
+        : hitungTglGaransiBerakhirKey({
+            tglBeli: tglBeliDate,
+            tglGaransiMulai,
+            durasiGaransiBulan,
+            tglGaransiBerakhir: toNullableStr(body.tglGaransiBerakhir),
+            jenisGaransi,
+          });
+      warrantyUpdate = {
+        tglGaransiMulai,
+        durasiGaransiBulan,
+        tglGaransiBerakhir: akhirKey ? toDbDateValue(akhirKey) : null,
+        jenisGaransi,
+        vendorGaransi,
+      };
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.device.findUnique({
@@ -180,13 +229,14 @@ export async function PATCH(
           merk: toNullableStr(body.merk),
           tipe: toNullableStr(body.tipe),
           serialNumber: toNullableStr(body.serialNumber),
-          tglBeli: body.tglBeli ? new Date(body.tglBeli) : null,
+          tglBeli: tglBeliDate,
           status: nextStatus,
           keterangan: toNullableStr(body.keterangan),
           typeId: toNullableInt(body.typeId),
           companyId: toNullableInt(body.companyId),
           branchId: toNullableInt(body.branchId),
           userId: toNullableInt(body.userId),
+          ...warrantyUpdate,
         },
       });
 

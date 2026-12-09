@@ -6,7 +6,15 @@ import { revalidatePath } from "next/cache";
 import { simpanLampiranDevice, hapusLampiranLokal } from "@/lib/lampiran";
 import { generateKodeInventaris } from "@/lib/kode-inventaris";
 import { requireRole } from "@/lib/auth";
-import { catatRiwayatStatusDevice } from "@/lib/device-status-history";
+import {
+  catatRiwayatStatusDevice,
+  toDbDateValue,
+} from "@/lib/device-status-history";
+import {
+  hitungTglGaransiBerakhirKey,
+  isTanpaGaransi,
+  parseTanggalGaransiKey,
+} from "@/lib/garansi";
 
 export type DeviceActionResult =
   | { ok: true }
@@ -20,12 +28,20 @@ function toNullableInt(value: FormDataEntryValue | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function toNullableDate(value: FormDataEntryValue | null): Date | null {
+function toNullableNonNegativeInt(
+  value: FormDataEntryValue | null,
+): number | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
-  const date = new Date(trimmed);
-  return Number.isNaN(date.getTime()) ? null : date;
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function toNullableDate(value: FormDataEntryValue | null): Date | null {
+  if (typeof value !== "string") return null;
+  const key = parseTanggalGaransiKey(value);
+  return key ? toDbDateValue(key) : null;
 }
 
 function toNullableString(value: FormDataEntryValue | null): string | null {
@@ -34,9 +50,55 @@ function toNullableString(value: FormDataEntryValue | null): string | null {
   return trimmed || null;
 }
 
+function parseHargaBeli(raw: string | null): number | null {
+  if (raw === null) return null;
+  let normalized = raw.replace(/^rp\.?\s*/i, "").replace(/\s+/g, "");
+  if (!normalized) return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(normalized)) {
+    normalized = normalized.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(normalized)) {
+    normalized = normalized.replace(/,/g, "");
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 function bacaForm(formData: FormData) {
-  const hargaRaw = toNullableString(formData.get("harga_beli"));
-  const hargaBeli = hargaRaw === null ? null : Number(hargaRaw);
+  const hargaBeli = parseHargaBeli(toNullableString(formData.get("harga_beli")));
+
+  const tglBeli = toNullableDate(formData.get("tgl_beli"));
+  const hasWarrantyFields =
+    formData.has("tgl_garansi_berakhir") ||
+    formData.has("tgl_garansi_mulai") ||
+    formData.has("durasi_garansi_bulan") ||
+    formData.has("jenis_garansi") ||
+    formData.has("vendor_garansi");
+
+  const tglGaransiMulai = toNullableDate(formData.get("tgl_garansi_mulai"));
+  const durasiRaw = toNullableNonNegativeInt(
+    formData.get("durasi_garansi_bulan"),
+  );
+  const jenisGaransi = toNullableString(formData.get("jenis_garansi"));
+  const vendorGaransi = toNullableString(formData.get("vendor_garansi"));
+  const tglGaransiBerakhirRaw = toNullableString(
+    formData.get("tgl_garansi_berakhir"),
+  );
+
+  const tanpaGaransi = isTanpaGaransi({
+    durasiGaransiBulan: durasiRaw,
+    jenisGaransi,
+  });
+
+  const durasiGaransiBulan = tanpaGaransi ? 0 : durasiRaw;
+  const tglGaransiBerakhirKey = tanpaGaransi
+    ? null
+    : hitungTglGaransiBerakhirKey({
+        tglBeli,
+        tglGaransiMulai,
+        durasiGaransiBulan,
+        tglGaransiBerakhir: tglGaransiBerakhirRaw,
+        jenisGaransi,
+      });
 
   return {
     nama: String(formData.get("nama") ?? "").trim(),
@@ -49,7 +111,17 @@ function bacaForm(formData: FormData) {
         ? hargaBeli
         : null,
     status: String(formData.get("status") ?? "Aktif").trim() || "Aktif",
-    tglBeli: toNullableDate(formData.get("tgl_beli")),
+    tglBeli,
+    hasWarrantyFields,
+    warrantyData: {
+      ...(formData.has("tgl_garansi_mulai") ? { tglGaransiMulai } : {}),
+      durasiGaransiBulan,
+      tglGaransiBerakhir: tglGaransiBerakhirKey
+        ? toDbDateValue(tglGaransiBerakhirKey)
+        : null,
+      jenisGaransi,
+      vendorGaransi,
+    },
     typeId: toNullableInt(formData.get("type_id")),
     companyId: toNullableInt(formData.get("company_id")),
     branchId: toNullableInt(formData.get("branch_id")),
@@ -179,10 +251,13 @@ export async function tambahDevice(
 
     const waktuSekarang = new Date();
 
+    const { hasWarrantyFields, warrantyData, ...deviceCore } = dataBaru;
+
     const device = await prisma.$transaction(async (tx) => {
       const created = await tx.device.create({
         data: {
-          ...dataBaru,
+          ...deviceCore,
+          ...(hasWarrantyFields ? warrantyData : {}),
           kodeInventaris,
         },
       });
@@ -359,10 +434,13 @@ export async function updateDevice(
       const mulaiDitutup = !statusLamaMenutup && statusBaruMenutup;
       const kembaliAktif = statusLamaMenutup && !statusBaruMenutup;
 
+      const { hasWarrantyFields, warrantyData, ...deviceCore } = dataBaru;
+
       await tx.device.update({
         where: { id },
         data: {
-          ...dataBaru,
+          ...deviceCore,
+          ...(hasWarrantyFields ? warrantyData : {}),
           status: statusFinal,
           ...(kodeInventarisBaru !== undefined
             ? { kodeInventaris: kodeInventarisBaru }

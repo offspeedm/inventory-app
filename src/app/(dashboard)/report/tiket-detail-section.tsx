@@ -287,7 +287,22 @@ export function TiketDaftarTabSection({
       } else if (sortField === "kategori") {
         cmp = a.kategori.localeCompare(b.kategori, "id");
       } else if (sortField === "perusahaan") {
+        const uA =
+          a.userTerkendala !== "-"
+            ? a.userTerkendala
+            : a.pelapor !== "-"
+              ? a.pelapor
+              : "";
+        const uB =
+          b.userTerkendala !== "-"
+            ? b.userTerkendala
+            : b.pelapor !== "-"
+              ? b.pelapor
+              : "";
+        if (!uA && uB) return 1;
+        if (uA && !uB) return -1;
         cmp =
+          uA.localeCompare(uB, "id") ||
           a.perusahaan.localeCompare(b.perusahaan, "id") ||
           a.cabang.localeCompare(b.cabang, "id");
       } else if (sortField === "prioritas") {
@@ -657,16 +672,14 @@ export function TiketDaftarTabSection({
                   <th className="px-3 py-2.5 whitespace-nowrap">Perangkat</th>
                   <th className="px-3 py-2.5 whitespace-nowrap">
                     <SortButton
-                      label="Perusahaan & Cabang"
+                      label="Pengguna / Penempatan"
                       field="perusahaan"
                       sortField={sortField}
                       sortDir={sortDir}
                       onClick={toggleSort}
                     />
                   </th>
-                  <th className="px-3 py-2.5 whitespace-nowrap">
-                    User, Divisi &amp; Teknisi
-                  </th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Teknisi</th>
                   <th className="px-3 py-2.5 whitespace-nowrap">
                     <SortButton
                       label="Urgency"
@@ -741,16 +754,8 @@ export function TiketDaftarTabSection({
                         <span className="text-slate-400">-</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600">
-                      <p className="font-medium text-slate-700">
-                        {t.perusahaan}
-                      </p>
-                      {t.cabang !== "-" && (
-                        <p className="text-xs text-slate-400">{t.cabang}</p>
-                      )}
-                    </td>
                     <td className="px-3 py-2.5 text-xs text-slate-600">
-                      <p className="font-medium text-slate-700">
+                      <p className="font-bold text-slate-800">
                         {t.userTerkendala !== "-"
                           ? t.userTerkendala
                           : t.pelapor}
@@ -760,12 +765,16 @@ export function TiketDaftarTabSection({
                         t.userTerkendala !== "-" && (
                           <p className="text-slate-400">Lapor: {t.pelapor}</p>
                         )}
+                      <p className="mt-0.5 text-slate-600">{t.perusahaan}</p>
+                      {t.cabang !== "-" && (
+                        <p className="text-slate-400">{t.cabang}</p>
+                      )}
                       {t.divisi !== "Tanpa Divisi" && (
-                        <p className="text-slate-500">{t.divisi}</p>
+                        <p className="text-[11px] text-slate-400">{t.divisi}</p>
                       )}
-                      {t.teknisi !== "-" && (
-                        <p className="text-slate-400">Teknisi: {t.teknisi}</p>
-                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">
+                      {t.teknisi}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <span
@@ -1022,11 +1031,9 @@ export function TiketDetailModal({
                       <th className="px-3 py-2.5 whitespace-nowrap">Kategori</th>
                       <th className="px-3 py-2.5 whitespace-nowrap">Perangkat</th>
                       <th className="px-3 py-2.5 whitespace-nowrap">
-                        Perusahaan &amp; Cabang
+                        Pengguna / Penempatan
                       </th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">
-                        User, Divisi &amp; Teknisi
-                      </th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Teknisi</th>
                       <th className="px-3 py-2.5 whitespace-nowrap">Urgency</th>
                       <th className="px-3 py-2.5 text-center whitespace-nowrap">
                         Status
@@ -1083,15 +1090,7 @@ export function TiketDetailModal({
                           )}
                         </td>
                         <td className="px-3 py-2.5 text-xs text-slate-600">
-                          <p className="font-medium text-slate-700">
-                            {t.perusahaan}
-                          </p>
-                          {t.cabang !== "-" && (
-                            <p className="text-slate-400">{t.cabang}</p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-xs text-slate-600">
-                          <p className="font-medium text-slate-700">
+                          <p className="font-bold text-slate-800">
                             {t.userTerkendala !== "-"
                               ? t.userTerkendala
                               : t.pelapor}
@@ -1101,14 +1100,20 @@ export function TiketDetailModal({
                             t.userTerkendala !== "-" && (
                               <p className="text-slate-400">Lapor: {t.pelapor}</p>
                             )}
-                          {t.divisi !== "Tanpa Divisi" && (
-                            <p className="text-slate-500">{t.divisi}</p>
+                          <p className="mt-0.5 text-slate-600">
+                            {t.perusahaan}
+                          </p>
+                          {t.cabang !== "-" && (
+                            <p className="text-slate-400">{t.cabang}</p>
                           )}
-                          {t.teknisi !== "-" && (
-                            <p className="text-slate-400">
-                              Teknisi: {t.teknisi}
+                          {t.divisi !== "Tanpa Divisi" && (
+                            <p className="text-[11px] text-slate-400">
+                              {t.divisi}
                             </p>
                           )}
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">
+                          {t.teknisi}
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap">
                           <span

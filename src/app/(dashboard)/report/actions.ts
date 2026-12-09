@@ -61,6 +61,11 @@ export type DeviceBaruItem = {
   status: string;
   tglBeli: Date | null;
   hargaBeli: number | null;
+  tglGaransiMulai: Date | null;
+  durasiGaransiBulan: number | null;
+  tglGaransiBerakhir: Date | null;
+  jenisGaransi: string | null;
+  vendorGaransi: string | null;
 };
 
 export type TiketLaporanItem = {
@@ -307,6 +312,11 @@ const SELECT_DEVICE_LAPORAN = {
   hargaBeli: true,
   status: true,
   tglBeli: true,
+  tglGaransiMulai: true,
+  durasiGaransiBulan: true,
+  tglGaransiBerakhir: true,
+  jenisGaransi: true,
+  vendorGaransi: true,
   type: { select: { nama: true } },
   company: { select: { nama: true } },
   branch: { select: { nama: true } },
@@ -342,6 +352,11 @@ function mapDeviceBaruItem(d: {
   hargaBeli: unknown;
   status: string;
   tglBeli: Date | null;
+  tglGaransiMulai: Date | null;
+  durasiGaransiBulan: number | null;
+  tglGaransiBerakhir: Date | null;
+  jenisGaransi: string | null;
+  vendorGaransi: string | null;
   type: { nama: string } | null;
   company: { nama: string } | null;
   branch: { nama: string } | null;
@@ -361,6 +376,11 @@ function mapDeviceBaruItem(d: {
     status: d.status,
     tglBeli: d.tglBeli,
     hargaBeli: d.hargaBeli ? Number(d.hargaBeli) : null,
+    tglGaransiMulai: d.tglGaransiMulai,
+    durasiGaransiBulan: d.durasiGaransiBulan,
+    tglGaransiBerakhir: d.tglGaransiBerakhir,
+    jenisGaransi: d.jenisGaransi,
+    vendorGaransi: d.vendorGaransi,
   };
 }
 

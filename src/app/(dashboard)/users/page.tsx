@@ -2,7 +2,6 @@
 import { Suspense } from "react";
 import prisma from "@/lib/prisma";
 import { Users } from "lucide-react";
-import { FormUser } from "./form-user";
 import { TabelUser } from "./tabel-user";
 import { StatistikUser } from "./statistik-user";
 import { WHERE_USER_AKTIF } from "@/lib/status-filter";
@@ -66,25 +65,21 @@ export default async function UsersPage() {
   return (
     <div>
       {/* Header halaman */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-            <Users className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">
-              Manajemen User
-            </h1>
-            <p className="text-sm text-slate-500">
-              Total user aktif:{" "}
-              <span className="font-semibold text-slate-700">
-                {activeUsers.length}
-              </span>
-            </p>
-          </div>
+      <div className="mb-6 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+          <Users className="h-6 w-6" />
         </div>
-
-        {isAdmin && <FormUser companies={companies} branches={branches} />}
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">
+            Manajemen User
+          </h1>
+          <p className="text-sm text-slate-500">
+            Total user aktif:{" "}
+            <span className="font-semibold text-slate-700">
+              {activeUsers.length}
+            </span>
+          </p>
+        </div>
       </div>
 
       {/* Filter Slicer, Search, & Tabel User */}

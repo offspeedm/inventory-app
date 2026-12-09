@@ -84,9 +84,14 @@ model Device {
   typeId         Int?      @map("type_id")
   serialNumber   String?   @map("serial_number")
   kodeInventaris String?   @unique @map("kode_inventaris")
-  tglBeli        DateTime? @map("tgl_beli") @db.Date
-  hargaBeli      Decimal?  @map("harga_beli")
-  status         String    @default("Aktif")
+  tglBeli            DateTime? @map("tgl_beli") @db.Date
+  hargaBeli          Decimal?  @map("harga_beli")
+  tglGaransiMulai    DateTime? @map("tgl_garansi_mulai") @db.Date
+  durasiGaransiBulan Int?      @map("durasi_garansi_bulan")
+  tglGaransiBerakhir DateTime? @map("tgl_garansi_berakhir") @db.Date
+  jenisGaransi       String?   @map("jenis_garansi")
+  vendorGaransi      String?   @map("vendor_garansi")
+  status             String    @default("Aktif")
   companyId      Int?      @map("company_id")
   branchId       Int?      @map("branch_id")
   userId         Int?      @map("user_id")

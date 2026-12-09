@@ -3,10 +3,18 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { MonitorSmartphone, Check, Clock, ListChecks } from "lucide-react";
+import { MonitorSmartphone, Check, Clock, ListChecks, ShieldCheck } from "lucide-react";
 import { updateDevice } from "../actions";
 import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import { BadgeGaransi } from "@/components/badge-garansi";
+import { RupiahInput } from "@/components/rupiah-input";
+import {
+  JENIS_GARANSI_OPTIONS,
+  formatTanggalGaransiId,
+  hitungTglGaransiBerakhirKey,
+  isTanpaGaransi,
+} from "@/lib/garansi";
 import {
   DateInputWithToday,
   getTodayDateInput,
@@ -27,6 +35,11 @@ type DeviceData = {
   keterangan: string | null;
   tglBeli: Date | string | null;
   hargaBeli: number | null;
+  tglGaransiMulai: Date | string | null;
+  durasiGaransiBulan: number | null;
+  tglGaransiBerakhir: Date | string | null;
+  jenisGaransi: string | null;
+  vendorGaransi: string | null;
   status: string;
   typeId: number | null;
   companyId: number | null;
@@ -121,23 +134,48 @@ export function DetailFormDevice({
   const [userId, setUserId] = useState(
     device.userId ? String(device.userId) : "",
   );
+  const [tglBeliInput, setTglBeliInput] = useState(
+    toDateInputValue(device.tglBeli),
+  );
+  const [tglGaransiBerakhir, setTglGaransiBerakhir] = useState(
+    toDateInputValue(device.tglGaransiBerakhir),
+  );
+  const [jenisGaransi, setJenisGaransi] = useState(
+    device.jenisGaransi ??
+      (device.durasiGaransiBulan === 0 ? "Tanpa Garansi" : ""),
+  );
+  const [vendorGaransi, setVendorGaransi] = useState(
+    device.vendorGaransi ?? "",
+  );
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Sinkronkan state form atas saat data device diperbarui dari Riwayat Pengguna / Penempatan
+  // Sinkronkan state form atas saat data device diperbarui dari Riwayat Pengguna / Penempatan / Simpan
   useEffect(() => {
     setTypeId(device.typeId ? String(device.typeId) : "");
     setStatus(device.status);
     setCompanyId(device.companyId ? String(device.companyId) : "");
     setBranchId(device.branchId ? String(device.branchId) : "");
     setUserId(device.userId ? String(device.userId) : "");
+    setTglBeliInput(toDateInputValue(device.tglBeli));
+    setTglGaransiBerakhir(toDateInputValue(device.tglGaransiBerakhir));
+    setJenisGaransi(
+      device.jenisGaransi ??
+        (device.durasiGaransiBulan === 0 ? "Tanpa Garansi" : ""),
+    );
+    setVendorGaransi(device.vendorGaransi ?? "");
   }, [
     device.typeId,
     device.status,
     device.companyId,
     device.branchId,
     device.userId,
+    device.tglBeli,
+    device.durasiGaransiBulan,
+    device.tglGaransiBerakhir,
+    device.jenisGaransi,
+    device.vendorGaransi,
   ]);
 
   const selectedType = deviceTypes.find((t) => t.id === Number(typeId));
@@ -194,6 +232,20 @@ export function DetailFormDevice({
     () => filteredBranches.map((b) => ({ value: String(b.id), label: b.nama })),
     [filteredBranches],
   );
+
+  const jenisGaransiOptions = useMemo(
+    () => JENIS_GARANSI_OPTIONS.map((j) => ({ value: j, label: j })),
+    [],
+  );
+
+  const garansiPreview = {
+    tglBeli: tglBeliInput || null,
+    tglGaransiBerakhir: tglGaransiBerakhir || null,
+    jenisGaransi: jenisGaransi || null,
+    vendorGaransi: vendorGaransi || null,
+  };
+
+  const tanpaGaransiAktif = isTanpaGaransi(garansiPreview);
 
   function handleCompanyChange(nextCompanyId: string) {
     setCompanyId(nextCompanyId);
@@ -282,6 +334,7 @@ export function DetailFormDevice({
                   >
                     <Clock className="h-3 w-3" /> {usia}
                   </span>
+                  <BadgeGaransi device={garansiPreview} />
                 </div>
               </div>
 
@@ -417,7 +470,8 @@ export function DetailFormDevice({
               <input
                 name="tgl_beli"
                 type="date"
-                defaultValue={toDateInputValue(device.tglBeli)}
+                value={tglBeliInput}
+                onChange={(e) => setTglBeliInput(e.target.value)}
                 className={fieldInput}
               />
             ) : (
@@ -429,13 +483,12 @@ export function DetailFormDevice({
           <div className={isAdmin ? fieldWrap : ""}>
             <label className={fieldLabel}>Harga Beli</label>
             {isAdmin ? (
-              <input
+              <RupiahInput
+                key={`detail-harga-${device.id}-${device.hargaBeli ?? ""}`}
                 name="harga_beli"
-                type="number"
-                min="0"
-                defaultValue={device.hargaBeli ?? ""}
-                placeholder="-"
-                className={fieldInput}
+                defaultValue={device.hargaBeli}
+                variant="underline"
+                placeholder="10.000.000"
               />
             ) : (
               <p className={readOnlyText}>
@@ -495,6 +548,77 @@ export function DetailFormDevice({
             </div>
           </div>
         )}
+
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-indigo-500" />
+              <p className="text-xs font-semibold text-slate-600">
+                Informasi Garansi
+              </p>
+            </div>
+            <BadgeGaransi device={garansiPreview} compact />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={isAdmin ? fieldWrap : ""}>
+              <label className={fieldLabel}>Tgl Akhir Garansi</label>
+              {isAdmin ? (
+                <input
+                  name="tgl_garansi_berakhir"
+                  type="date"
+                  value={tanpaGaransiAktif ? "" : tglGaransiBerakhir}
+                  onChange={(e) => setTglGaransiBerakhir(e.target.value)}
+                  disabled={tanpaGaransiAktif}
+                  className={
+                    fieldInput +
+                    " bg-white/80 disabled:cursor-not-allowed disabled:opacity-50"
+                  }
+                />
+              ) : (
+                <p className={readOnlyText}>
+                  {formatTanggalGaransiId(hitungTglGaransiBerakhirKey(device))}
+                </p>
+              )}
+            </div>
+
+            <div className={isAdmin ? fieldWrap : ""}>
+              <label className={fieldLabel}>Jenis Garansi</label>
+              {isAdmin ? (
+                <SearchableSelect
+                  name="jenis_garansi"
+                  value={jenisGaransi}
+                  onChange={(val) => {
+                    setJenisGaransi(val);
+                    if (val === "Tanpa Garansi") {
+                      setTglGaransiBerakhir("");
+                    }
+                  }}
+                  options={jenisGaransiOptions}
+                  variant="underline"
+                  placeholder="Pilih jenis garansi…"
+                />
+              ) : (
+                <p className={readOnlyText}>{device.jenisGaransi || "-"}</p>
+              )}
+            </div>
+
+            <div className={isAdmin ? fieldWrap : ""}>
+              <label className={fieldLabel}>Vendor / Service Center</label>
+              {isAdmin ? (
+                <input
+                  name="vendor_garansi"
+                  value={vendorGaransi}
+                  onChange={(e) => setVendorGaransi(e.target.value)}
+                  placeholder="mis. Lenovo Resmi / PT ABC"
+                  className={fieldInput + " bg-white/80"}
+                />
+              ) : (
+                <p className={readOnlyText}>{device.vendorGaransi || "-"}</p>
+              )}
+            </div>
+          </div>
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className={isAdmin ? fieldWrap : ""}>

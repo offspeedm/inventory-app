@@ -2,9 +2,23 @@ import { PrismaClient } from "@prisma/client";
 
 const globalForPrisma = global as unknown as { prisma?: PrismaClient };
 
-const cached = globalForPrisma.prisma;
+type CachedClientWithDmmf = PrismaClient & {
+  _runtimeDataModel?: {
+    models?: {
+      Device?: {
+        fields?: { name: string }[];
+      };
+    };
+  };
+};
+
+const cached = globalForPrisma.prisma as CachedClientWithDmmf | undefined;
+const deviceFields = cached?._runtimeDataModel?.models?.Device?.fields;
 const isClientUpToDate = Boolean(
-  cached && "deviceStatusHistory" in cached && cached.deviceStatusHistory,
+  cached &&
+    "deviceStatusHistory" in cached &&
+    cached.deviceStatusHistory &&
+    deviceFields?.some((f) => f.name === "tglGaransiBerakhir"),
 );
 
 export const prisma =

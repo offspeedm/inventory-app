@@ -2,7 +2,6 @@
 import { Suspense } from "react";
 import prisma from "@/lib/prisma";
 import { MonitorSmartphone } from "lucide-react";
-import { FormDevice } from "./form-device";
 import { TabelDevice } from "./tabel-device";
 import { WHERE_USER_AKTIF, isDeviceAktif } from "@/lib/status-filter";
 import { requireSession } from "@/lib/session";
@@ -69,6 +68,11 @@ export default async function DevicesPage() {
       serialNumber: d.serialNumber,
       tglBeli: d.tglBeli,
       hargaBeli: d.hargaBeli ? Number(d.hargaBeli) : null,
+      tglGaransiMulai: d.tglGaransiMulai,
+      durasiGaransiBulan: d.durasiGaransiBulan,
+      tglGaransiBerakhir: d.tglGaransiBerakhir,
+      jenisGaransi: d.jenisGaransi,
+      vendorGaransi: d.vendorGaransi,
       status: d.status,
       keterangan: d.keterangan,
       typeId: d.typeId,
@@ -93,31 +97,20 @@ export default async function DevicesPage() {
   return (
     <div>
       {/* Header halaman */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
-            <MonitorSmartphone className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">
-              Manajemen Devices
-            </h1>
-            <p className="text-sm text-slate-500">
-              Total perangkat aktif:{" "}
-              <span className="font-semibold text-slate-700">{totalAktif}</span>{" "}
-              dari {devices.length} perangkat
-            </p>
-          </div>
+      <div className="mb-6 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+          <MonitorSmartphone className="h-6 w-6" />
         </div>
-
-        {isAdmin && (
-          <FormDevice
-            deviceTypes={deviceTypes}
-            companies={companies}
-            branches={branches}
-            users={users}
-          />
-        )}
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">
+            Manajemen Devices
+          </h1>
+          <p className="text-sm text-slate-500">
+            Total perangkat aktif:{" "}
+            <span className="font-semibold text-slate-700">{totalAktif}</span>{" "}
+            dari {devices.length} perangkat
+          </p>
+        </div>
       </div>
 
       {/* Filter Slicer, Search, & Tabel Perangkat */}

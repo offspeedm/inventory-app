@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, CheckCircle2, Search, X } from "lucide-react";
 import { BarisPerusahaan } from "./baris-perusahaan";
+import { FormPerusahaan } from "./form-perusahaan";
 
 type Company = {
   id: number;
@@ -59,9 +60,6 @@ export function TabelPerusahaan({
     });
   }, [companies, cari]);
 
-  const inputClass =
-    "border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500";
-
   return (
     <div>
       {/* Floating Toast Notifikasi */}
@@ -104,14 +102,29 @@ export function TabelPerusahaan({
         </div>
       )}
 
-      <div className="relative mb-4 max-w-md">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
-          value={cari}
-          onChange={(e) => setCari(e.target.value)}
-          placeholder="Cari nama, inisial, alamat, atau no. telepon…"
-          className={inputClass + " w-full pl-9"}
-        />
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={cari}
+            onChange={(e) => setCari(e.target.value)}
+            placeholder="Cari nama, inisial, alamat, atau no. telepon…"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pr-9 pl-10 text-sm text-slate-700 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+          />
+          {cari && (
+            <button
+              type="button"
+              onClick={() => setCari("")}
+              aria-label="Hapus pencarian"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {isAdmin && <FormPerusahaan />}
       </div>
 
       <p className="text-xs text-slate-400 mb-2">

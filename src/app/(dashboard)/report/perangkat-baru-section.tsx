@@ -18,6 +18,8 @@ import {
 import type { DeviceBaruItem } from "./actions";
 import { DeviceReportLink } from "./device-report-link";
 import { TablePagination } from "./table-pagination";
+import { BadgeGaransi } from "@/components/badge-garansi";
+import { evaluasiGaransi, formatTanggalGaransiId } from "@/lib/garansi";
 
 type SortField =
   | "tglBeli"
@@ -202,7 +204,14 @@ export function PerangkatBaruTabSection({
       } else if (sortField === "jenis") {
         cmp = a.jenis.localeCompare(b.jenis, "id");
       } else if (sortField === "perusahaan") {
-        cmp = a.perusahaan.localeCompare(b.perusahaan, "id");
+        const uA = a.pengguna === "-" ? "" : a.pengguna;
+        const uB = b.pengguna === "-" ? "" : b.pengguna;
+        if (!uA && uB) return 1;
+        if (uA && !uB) return -1;
+        cmp =
+          uA.localeCompare(uB, "id") ||
+          a.perusahaan.localeCompare(b.perusahaan, "id") ||
+          a.cabang.localeCompare(b.cabang, "id");
       } else if (sortField === "hargaBeli") {
         cmp = (a.hargaBeli ?? 0) - (b.hargaBeli ?? 0);
       } else if (sortField === "status") {
@@ -251,6 +260,8 @@ export function PerangkatBaruTabSection({
       { header: "Pengguna", key: "pengguna", width: 20 },
       { header: "Tanggal Beli", key: "tglBeli", width: 15 },
       { header: "Harga Beli", key: "hargaBeli", width: 18 },
+      { header: "Tgl Akhir Garansi", key: "tglGaransiBerakhir", width: 16 },
+      { header: "Status Garansi", key: "statusGaransi", width: 24 },
       { header: "Status", key: "status", width: 14 },
     ];
 
@@ -264,6 +275,7 @@ export function PerangkatBaruTabSection({
     });
 
     hasilTersortir.forEach((d) => {
+      const infoGaransi = evaluasiGaransi(d);
       sheet.addRow({
         nama: d.nama,
         jenis: d.jenis,
@@ -275,6 +287,10 @@ export function PerangkatBaruTabSection({
         pengguna: d.pengguna,
         tglBeli: fmtTanggal(d.tglBeli),
         hargaBeli: d.hargaBeli ?? 0,
+        tglGaransiBerakhir: formatTanggalGaransiId(
+          infoGaransi.tglBerakhirAcuan,
+        ),
+        statusGaransi: infoGaransi.label,
         status: d.status,
       });
     });
@@ -492,14 +508,13 @@ export function PerangkatBaruTabSection({
                   <th className="px-3 py-2.5">Merk / Tipe &amp; SN</th>
                   <th className="px-3 py-2.5">
                     <SortButton
-                      label="Perusahaan & Cabang"
+                      label="Pengguna / Penempatan"
                       field="perusahaan"
                       sortField={sortField}
                       sortDir={sortDir}
                       onClick={toggleSort}
                     />
                   </th>
-                  <th className="px-3 py-2.5">Pengguna</th>
                   <th className="px-3 py-2.5">
                     <SortButton
                       label="Tgl Beli"
@@ -518,6 +533,7 @@ export function PerangkatBaruTabSection({
                       onClick={toggleSort}
                     />
                   </th>
+                  <th className="px-3 py-2.5">Garansi</th>
                   <th className="px-3 py-2.5">
                     <SortButton
                       label="Status"
@@ -563,19 +579,30 @@ export function PerangkatBaruTabSection({
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
-                      <p className="font-medium text-slate-700">
+                      {d.pengguna !== "-" ? (
+                        <p className="font-bold text-slate-800">
+                          👤 {d.pengguna}
+                        </p>
+                      ) : (
+                        <p className="text-xs italic text-slate-400">
+                          Belum ada pengguna
+                        </p>
+                      )}
+                      <p className="mt-0.5 text-xs text-slate-600">
                         {d.perusahaan}
                       </p>
                       {d.cabang !== "-" && (
                         <p className="text-xs text-slate-400">{d.cabang}</p>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600">{d.pengguna}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-600">
                       {fmtTanggal(d.tglBeli)}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-right font-medium text-slate-700">
                       {fmtRupiah(d.hargaBeli)}
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <BadgeGaransi device={d} compact />
                     </td>
                     <td className="px-3 py-2.5">
                       <span
@@ -811,8 +838,7 @@ export function PerangkatBaruModal({
                       <th className="px-3 py-2.5">Perangkat</th>
                       <th className="px-3 py-2.5">Jenis</th>
                       <th className="px-3 py-2.5">Merk / Tipe &amp; SN</th>
-                      <th className="px-3 py-2.5">Perusahaan &amp; Cabang</th>
-                      <th className="px-3 py-2.5">Pengguna</th>
+                      <th className="px-3 py-2.5">Pengguna / Penempatan</th>
                       <th className="px-3 py-2.5">Tgl Beli</th>
                       <th className="px-3 py-2.5 text-right">Harga Beli</th>
                       <th className="px-3 py-2.5">Status</th>
@@ -853,15 +879,21 @@ export function PerangkatBaruModal({
                           )}
                         </td>
                         <td className="px-3 py-2.5 text-xs text-slate-600">
-                          <p className="font-medium text-slate-700">
+                          {d.pengguna !== "-" ? (
+                            <p className="font-bold text-slate-800">
+                              👤 {d.pengguna}
+                            </p>
+                          ) : (
+                            <p className="italic text-slate-400">
+                              Belum ada pengguna
+                            </p>
+                          )}
+                          <p className="mt-0.5 text-slate-600">
                             {d.perusahaan}
                           </p>
                           {d.cabang !== "-" && (
                             <p className="text-slate-400">{d.cabang}</p>
                           )}
-                        </td>
-                        <td className="px-3 py-2.5 text-xs text-slate-600">
-                          {d.pengguna}
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-500">
                           {fmtTanggal(d.tglBeli)}

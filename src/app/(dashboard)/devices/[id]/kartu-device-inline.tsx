@@ -15,6 +15,7 @@ import {
 import { updateDevice } from "../actions";
 import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
+import { RupiahInput } from "@/components/rupiah-input";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
@@ -330,14 +331,11 @@ export function KartuDeviceInline({
                   <label className="mb-1 block text-xs font-medium text-slate-500">
                     Harga Beli
                   </label>
-                  <input
+                  <RupiahInput
+                    key={`inline-harga-${device.id}-${device.hargaBeli ?? ""}`}
                     name="harga_beli"
-                    type="number"
-                    min="0"
-                    defaultValue={
-                      device.hargaBeli != null ? String(device.hargaBeli) : ""
-                    }
-                    className={inputClass}
+                    defaultValue={device.hargaBeli}
+                    placeholder="mis. 10.000.000"
                   />
                 </div>
               </div>
