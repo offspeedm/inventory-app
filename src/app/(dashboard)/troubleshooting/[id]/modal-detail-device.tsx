@@ -249,10 +249,7 @@ export function ModalDetailDevice({
                 {editing ? `Edit Perangkat · ${device.nama}` : device.nama}
               </h2>
               <p className="text-xs text-slate-500">
-                {device.type?.nama || "Perangkat"}
-                {device.kodeInventaris
-                  ? ` · ${device.kodeInventaris}`
-                  : ""} ·{" "}
+                {device.type?.nama || "Perangkat"} ·{" "}
                 <span className="font-medium text-indigo-600">
                   {device.status}
                 </span>
@@ -432,14 +429,6 @@ export function ModalDetailDevice({
               )}
 
               <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <span className="text-xs font-medium text-slate-400">
-                    Kode Inventaris
-                  </span>
-                  <p className="mt-0.5 font-mono text-sm font-medium text-slate-800">
-                    {device.kodeInventaris || "-"}
-                  </p>
-                </div>
                 <div>
                   <span className="text-xs font-medium text-slate-400">
                     Jenis Perangkat

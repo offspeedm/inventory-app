@@ -17,7 +17,6 @@ import {
   Phone,
   Briefcase,
   Building2,
-  Hash,
 } from "lucide-react";
 import { urgencyColor, statusColor } from "@/config/ticket-fields";
 import { SeksiPaginasi, fmtTanggalSingkat } from "@/components/seksi-paginasi";
@@ -197,11 +196,6 @@ export function SeksiCabangDetail({
                     <p className="truncate text-sm font-medium text-slate-700 group-hover:text-indigo-600 group-hover:underline">
                       {d.nama}
                     </p>
-                    {d.kodeInventaris && (
-                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
-                        {d.kodeInventaris}
-                      </span>
-                    )}
                   </div>
                   <p className="mt-0.5 truncate text-xs text-slate-400">
                     {d.typeName ?? "Tanpa Kategori"}
@@ -441,12 +435,6 @@ export function SeksiCabangDetail({
                     <h3 className="text-base font-bold text-slate-800">
                       Detail Perangkat
                     </h3>
-                    {selectedDevice.kodeInventaris && (
-                      <p className="inline-flex items-center gap-1 font-mono text-xs text-slate-400">
-                        <Hash className="h-3 w-3" />{" "}
-                        {selectedDevice.kodeInventaris}
-                      </p>
-                    )}
                   </div>
                 </div>
                 <button

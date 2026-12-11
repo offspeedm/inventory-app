@@ -68,7 +68,7 @@ export default async function TicketDetailPage({
     companies,
     branches,
     users,
-    devices,
+    devicesRaw,
     deviceTypes,
     riwayatPerangkat,
     riwayatUser,
@@ -102,8 +102,12 @@ export default async function TicketDetailPage({
         companyId: true,
         branchId: true,
         kodeInventaris: true,
+        serialNumber: true,
         merk: true,
         tipe: true,
+        assignments: {
+          select: { userId: true },
+        },
       },
       orderBy: { nama: "asc" },
     }),
@@ -178,6 +182,17 @@ export default async function TicketDetailPage({
         })
       : Promise.resolve(null),
   ]);
+
+  const devices = devicesRaw.map(({ assignments, ...device }) => ({
+    ...device,
+    pastUserIds: Array.from(
+      new Set(
+        assignments
+          .map((a) => a.userId)
+          .filter((uid): uid is number => uid !== null && uid !== device.userId),
+      ),
+    ),
+  }));
 
   const serializedRiwayatPerangkat = riwayatPerangkat.map((t) => ({
     ...t,

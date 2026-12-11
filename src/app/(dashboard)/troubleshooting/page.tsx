@@ -13,7 +13,7 @@ export default async function TroubleshootingPage() {
   const defaultYear = Number(todayWib.slice(0, 4));
   const defaultMonth = Number(todayWib.slice(5, 7));
 
-  const [companies, branches, devices, users, tickets] = await Promise.all([
+  const [companies, branches, devicesRaw, users, tickets] = await Promise.all([
     prisma.company.findMany({
       select: { id: true, nama: true },
       orderBy: { nama: "asc" },
@@ -33,6 +33,9 @@ export default async function TroubleshootingPage() {
         serialNumber: true,
         merk: true,
         tipe: true,
+        assignments: {
+          select: { userId: true },
+        },
       },
       orderBy: { nama: "asc" },
     }),
@@ -66,6 +69,17 @@ export default async function TroubleshootingPage() {
       orderBy: { id: "desc" },
     }),
   ]);
+
+  const devices = devicesRaw.map(({ assignments, ...device }) => ({
+    ...device,
+    pastUserIds: Array.from(
+      new Set(
+        assignments
+          .map((a) => a.userId)
+          .filter((uid): uid is number => uid !== null && uid !== device.userId),
+      ),
+    ),
+  }));
 
   const ticketsFlat = tickets.map((t) => ({
     ...t,

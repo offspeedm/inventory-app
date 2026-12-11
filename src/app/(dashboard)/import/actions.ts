@@ -11,6 +11,11 @@ import {
   isStatusAktifRekonsiliasi,
   toDbDateValue,
 } from "@/lib/device-status-history";
+import {
+  AssignmentDedupTracker,
+  PlacementDedupTracker,
+  StatusHistoryDedupTracker,
+} from "@/lib/device-import-dedup";
 import { requireRole } from "@/lib/auth";
 import { normalizeRole } from "@/lib/session";
 import { JENIS_GARANSI_OPTIONS, isTanpaGaransi } from "@/lib/garansi";
@@ -126,7 +131,9 @@ type ImportTroubleshootRow = {
 export type HasilImport = {
   berhasil: number;
   gagal: number;
+  dilewati?: number;
   errors: { baris: number; pesan: string }[];
+  skipped?: { baris: number; pesan: string }[];
 };
 
 const STATUS_DEVICE_VALID = [
@@ -548,24 +555,67 @@ export async function importDevices(payload: {
     updateGaransi = [],
   } = payload;
 
-  const [companies, branches, deviceTypes, users, existingDevices] =
-    await Promise.all([
-      prisma.company.findMany({ select: { id: true, nama: true } }),
-      prisma.branch.findMany({
-        select: { id: true, nama: true, companyId: true },
-      }),
-      prisma.deviceType.findMany({ select: { id: true, nama: true } }),
-      prisma.user.findMany({ select: { id: true, nama: true, status: true } }),
-      prisma.device.findMany({
-        select: {
-          id: true,
-          nama: true,
-          serialNumber: true,
-          kodeInventaris: true,
-          status: true,
-        },
-      }),
-    ]);
+  const [
+    companies,
+    branches,
+    deviceTypes,
+    users,
+    existingDevices,
+    existingAssignments,
+    existingPlacements,
+    existingStatusHistories,
+  ] = await Promise.all([
+    prisma.company.findMany({ select: { id: true, nama: true } }),
+    prisma.branch.findMany({
+      select: { id: true, nama: true, companyId: true },
+    }),
+    prisma.deviceType.findMany({ select: { id: true, nama: true } }),
+    prisma.user.findMany({ select: { id: true, nama: true, status: true } }),
+    prisma.device.findMany({
+      select: {
+        id: true,
+        nama: true,
+        serialNumber: true,
+        kodeInventaris: true,
+        status: true,
+      },
+    }),
+    riwayatPengguna.length > 0
+      ? prisma.deviceAssignment.findMany({
+          select: {
+            deviceId: true,
+            userId: true,
+            tglMulai: true,
+            tglSelesai: true,
+          },
+        })
+      : Promise.resolve([]),
+    riwayatPenempatan.length > 0
+      ? prisma.devicePlacement.findMany({
+          select: {
+            deviceId: true,
+            companyId: true,
+            branchId: true,
+            tglMulai: true,
+            tglSelesai: true,
+          },
+        })
+      : Promise.resolve([]),
+    riwayatStatus.length > 0
+      ? prisma.deviceStatusHistory.findMany({
+          select: {
+            deviceId: true,
+            statusBaru: true,
+            tglEfektif: true,
+          },
+          orderBy: [{ tglEfektif: "asc" }, { id: "asc" }],
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const assignmentTracker = new AssignmentDedupTracker(existingAssignments);
+  const placementTracker = new PlacementDedupTracker(existingPlacements);
+  const statusTracker = new StatusHistoryDedupTracker(existingStatusHistories);
 
   // Prioritaskan user aktif bila ada nama kembar
   const userByName = new Map<string, (typeof users)[number]>();
@@ -618,11 +668,17 @@ export async function importDevices(payload: {
     status: string;
     tglBeliKey: string | null;
     tglEfektifStatusKey: string | null;
+    userId: number | null;
+    tglMulaiPenggunaKey: string;
+    companyId: number | null;
+    branchId: number | null;
+    tglMulaiPenempatanKey: string;
   }[] = [];
   const createdDeviceIds = new Set<number>();
 
   let berhasil = 0;
   const errors: { baris: number; pesan: string }[] = [];
+  const skipped: { baris: number; pesan: string }[] = [];
 
   // ===== TAHAP 1 — Buat perangkat + spesifikasi + kondisi saat ini (sheet Data) =====
   for (let i = 0; i < rows.length; i++) {
@@ -854,12 +910,10 @@ export async function importDevices(payload: {
     }
 
     const tglBeli = tglBeliKey ? toDbDateValue(tglBeliKey) : null;
-    const tglMulaiPengguna = toDbDateValue(
-      tglMulaiPenggunaKey ?? tglBeliKey ?? todayWib,
-    );
-    const tglMulaiPenempatan = toWibDateTime(
-      tglMulaiPenempatanKey ?? tglBeliKey ?? todayWib,
-    );
+    const tglMulaiPenggunaFinalKey =
+      tglMulaiPenggunaKey ?? tglBeliKey ?? todayWib;
+    const tglMulaiPenempatanFinalKey =
+      tglMulaiPenempatanKey ?? tglBeliKey ?? todayWib;
 
     try {
       const kodeInventaris =
@@ -892,27 +946,16 @@ export async function importDevices(payload: {
         await prisma.deviceAttribute.createMany({ data: spesifikasi });
       }
 
-      if (userId) {
-        await prisma.deviceAssignment.create({
-          data: { deviceId: device.id, userId, tglMulai: tglMulaiPengguna },
-        });
-      }
-      if (companyId || branchId) {
-        await prisma.devicePlacement.create({
-          data: {
-            deviceId: device.id,
-            companyId,
-            branchId,
-            tglMulai: tglMulaiPenempatan,
-          },
-        });
-      }
-
       createdDeviceIntents.push({
         deviceId: device.id,
         status,
         tglBeliKey,
         tglEfektifStatusKey,
+        userId,
+        tglMulaiPenggunaKey: tglMulaiPenggunaFinalKey,
+        companyId,
+        branchId,
+        tglMulaiPenempatanKey: tglMulaiPenempatanFinalKey,
       });
       createdDeviceIds.add(device.id);
 
@@ -1020,6 +1063,25 @@ export async function importDevices(payload: {
       }
     }
 
+    const dupCheck = assignmentTracker.check(
+      deviceId,
+      user.id,
+      tglMulaiKey,
+      tglSelesaiKey,
+    );
+    if (dupCheck.duplicate) {
+      const pesan =
+        dupCheck.reason === "db_exact"
+          ? `[Riwayat Pengguna] Data "${namaUser}" mulai ${tglMulaiKey} sudah ada di database (dilewati)`
+          : dupCheck.reason === "file_exact"
+            ? `[Riwayat Pengguna] Data "${namaUser}" mulai ${tglMulaiKey} duplikat di dalam file (dilewati)`
+            : dupCheck.reason === "db_active"
+              ? `[Riwayat Pengguna] Pengguna "${namaUser}" masih aktif menggunakan perangkat ini di database (dilewati)`
+              : `[Riwayat Pengguna] Pengguna "${namaUser}" masih aktif di baris lain pada file ini (dilewati)`;
+      skipped.push({ baris, pesan });
+      continue;
+    }
+
     try {
       await prisma.deviceAssignment.create({
         data: {
@@ -1029,9 +1091,36 @@ export async function importDevices(payload: {
           tglSelesai: tglSelesaiKey ? toDbDateValue(tglSelesaiKey) : null,
         },
       });
+      assignmentTracker.record(deviceId, user.id, tglMulaiKey, tglSelesaiKey);
       berhasil++;
     } catch {
       errors.push({ baris, pesan: "[Riwayat Pengguna] Gagal menyimpan data" });
+    }
+  }
+
+  // Finalisasi riwayat pengguna awal untuk perangkat yang baru dibuat pada Tahap 1
+  for (const intent of createdDeviceIntents) {
+    if (
+      intent.userId &&
+      !assignmentTracker.hasForDeviceUser(
+        intent.deviceId,
+        intent.userId,
+        intent.tglMulaiPenggunaKey,
+      )
+    ) {
+      await prisma.deviceAssignment.create({
+        data: {
+          deviceId: intent.deviceId,
+          userId: intent.userId,
+          tglMulai: toDbDateValue(intent.tglMulaiPenggunaKey),
+        },
+      });
+      assignmentTracker.record(
+        intent.deviceId,
+        intent.userId,
+        intent.tglMulaiPenggunaKey,
+        null,
+      );
     }
   }
 
@@ -1142,6 +1231,29 @@ export async function importDevices(payload: {
       }
     }
 
+    const dupCheck = placementTracker.check(
+      deviceId,
+      companyId,
+      branchId,
+      tglMulaiKey,
+      tglSelesaiKey,
+    );
+    if (dupCheck.duplicate) {
+      const labelLokasi = namaCabang
+        ? `${namaPerusahaan || "-"} / ${namaCabang}`
+        : namaPerusahaan;
+      const pesan =
+        dupCheck.reason === "db_exact"
+          ? `[Riwayat Penempatan] Penempatan "${labelLokasi}" mulai ${tglMulaiKey} sudah ada di database (dilewati)`
+          : dupCheck.reason === "file_exact"
+            ? `[Riwayat Penempatan] Penempatan "${labelLokasi}" mulai ${tglMulaiKey} duplikat di dalam file (dilewati)`
+            : dupCheck.reason === "db_active"
+              ? `[Riwayat Penempatan] Penempatan "${labelLokasi}" masih aktif untuk perangkat ini di database (dilewati)`
+              : `[Riwayat Penempatan] Penempatan "${labelLokasi}" masih aktif di baris lain pada file ini (dilewati)`;
+      skipped.push({ baris, pesan });
+      continue;
+    }
+
     try {
       await prisma.devicePlacement.create({
         data: {
@@ -1152,12 +1264,48 @@ export async function importDevices(payload: {
           tglSelesai: tglSelesaiKey ? toWibDateTime(tglSelesaiKey) : null,
         },
       });
+      placementTracker.record(
+        deviceId,
+        companyId,
+        branchId,
+        tglMulaiKey,
+        tglSelesaiKey,
+      );
       berhasil++;
     } catch {
       errors.push({
         baris,
         pesan: "[Riwayat Penempatan] Gagal menyimpan data",
       });
+    }
+  }
+
+  // Finalisasi riwayat penempatan awal untuk perangkat yang baru dibuat pada Tahap 1
+  for (const intent of createdDeviceIntents) {
+    if (
+      (intent.companyId || intent.branchId) &&
+      !placementTracker.hasForDeviceLocation(
+        intent.deviceId,
+        intent.companyId,
+        intent.branchId,
+        intent.tglMulaiPenempatanKey,
+      )
+    ) {
+      await prisma.devicePlacement.create({
+        data: {
+          deviceId: intent.deviceId,
+          companyId: intent.companyId,
+          branchId: intent.branchId,
+          tglMulai: toWibDateTime(intent.tglMulaiPenempatanKey),
+        },
+      });
+      placementTracker.record(
+        intent.deviceId,
+        intent.companyId,
+        intent.branchId,
+        intent.tglMulaiPenempatanKey,
+        null,
+      );
     }
   }
 
@@ -1289,33 +1437,49 @@ export async function importDevices(payload: {
       return a.urutan - b.urutan;
     });
 
-    let prevStatus: string | null = null;
-    if (!createdDeviceIds.has(deviceId)) {
-      const latestExisting = await prisma.deviceStatusHistory.findFirst({
-        where: { deviceId },
-        orderBy: [{ tglEfektif: "desc" }, { id: "desc" }],
-        select: { statusBaru: true },
-      });
-      prevStatus =
-        latestExisting?.statusBaru ??
-        existingDeviceStatusById.get(deviceId) ??
-        null;
-    }
-
     let latestInserted: { latestStatus: string; latestDateKey: string } | null =
       null;
 
     for (const item of list) {
+      const checkRes = statusTracker.check(
+        deviceId,
+        item.statusLama,
+        item.statusBaru,
+        item.tglEfektifKey,
+      );
+      if (checkRes.duplicate) {
+        const pesan =
+          checkRes.reason === "db_exact"
+            ? `[Riwayat Status] Status "${item.statusBaru}" tanggal ${item.tglEfektifKey} sudah ada di database (dilewati)`
+            : checkRes.reason === "file_exact"
+              ? `[Riwayat Status] Status "${item.statusBaru}" tanggal ${item.tglEfektifKey} duplikat di dalam file (dilewati)`
+              : `[Riwayat Status] Status sudah "${item.statusBaru}" pada periode tersebut (tidak ada perubahan status, dilewati)`;
+        skipped.push({ baris: item.baris, pesan });
+        continue;
+      }
+
+      let resolvedStatusLama = item.statusLama ?? checkRes.effectivePrevStatus;
+      if (resolvedStatusLama === null && !createdDeviceIds.has(deviceId)) {
+        const existingStatus = existingDeviceStatusById.get(deviceId) ?? null;
+        if (
+          existingStatus &&
+          existingStatus.trim().toLowerCase() !==
+            item.statusBaru.trim().toLowerCase()
+        ) {
+          resolvedStatusLama = existingStatus;
+        }
+      }
+
       try {
         await catatRiwayatStatusDevice(prisma, {
           deviceId,
-          statusLama: item.statusLama ?? prevStatus,
+          statusLama: resolvedStatusLama,
           statusBaru: item.statusBaru,
           tglEfektif: item.tglEfektifKey,
           catatan: item.catatan ?? "Import riwayat status",
           changedBy: actorId,
         });
-        prevStatus = item.statusBaru;
+        statusTracker.record(deviceId, item.statusBaru, item.tglEfektifKey);
         latestInserted = {
           latestStatus: item.statusBaru,
           latestDateKey: item.tglEfektifKey,
@@ -1364,45 +1528,71 @@ export async function importDevices(payload: {
         intent.tglEfektifStatusKey &&
         intent.tglEfektifStatusKey > intent.tglBeliKey
       ) {
-        await catatRiwayatStatusDevice(prisma, {
-          deviceId: intent.deviceId,
-          statusLama: null,
-          statusBaru: "Aktif",
-          tglEfektif: intent.tglBeliKey,
-          catatan: "Kondisi awal perangkat (import)",
-          changedBy: actorId,
-        });
-        await catatRiwayatStatusDevice(prisma, {
-          deviceId: intent.deviceId,
-          statusLama: "Aktif",
-          statusBaru: intent.status,
-          tglEfektif: intent.tglEfektifStatusKey,
-          catatan: "Import data perangkat",
-          changedBy: actorId,
-        });
+        if (!statusTracker.hasExact(intent.deviceId, "Aktif", intent.tglBeliKey)) {
+          await catatRiwayatStatusDevice(prisma, {
+            deviceId: intent.deviceId,
+            statusLama: null,
+            statusBaru: "Aktif",
+            tglEfektif: intent.tglBeliKey,
+            catatan: "Kondisi awal perangkat (import)",
+            changedBy: actorId,
+          });
+          statusTracker.record(intent.deviceId, "Aktif", intent.tglBeliKey);
+        }
+        if (
+          !statusTracker.hasExact(
+            intent.deviceId,
+            intent.status,
+            intent.tglEfektifStatusKey,
+          )
+        ) {
+          await catatRiwayatStatusDevice(prisma, {
+            deviceId: intent.deviceId,
+            statusLama: "Aktif",
+            statusBaru: intent.status,
+            tglEfektif: intent.tglEfektifStatusKey,
+            catatan: "Import data perangkat",
+            changedBy: actorId,
+          });
+          statusTracker.record(
+            intent.deviceId,
+            intent.status,
+            intent.tglEfektifStatusKey,
+          );
+        }
       } else {
-        await catatRiwayatStatusDevice(prisma, {
-          deviceId: intent.deviceId,
-          statusLama: null,
-          statusBaru: intent.status,
-          tglEfektif:
-            intent.tglEfektifStatusKey ?? intent.tglBeliKey ?? todayWib,
-          catatan: "Import data perangkat",
-          changedBy: actorId,
-        });
+        const tglEfektifKey =
+          intent.tglEfektifStatusKey ?? intent.tglBeliKey ?? todayWib;
+        if (
+          !statusTracker.hasExact(intent.deviceId, intent.status, tglEfektifKey)
+        ) {
+          await catatRiwayatStatusDevice(prisma, {
+            deviceId: intent.deviceId,
+            statusLama: null,
+            statusBaru: intent.status,
+            tglEfektif: tglEfektifKey,
+            catatan: "Import data perangkat",
+            changedBy: actorId,
+          });
+          statusTracker.record(intent.deviceId, intent.status, tglEfektifKey);
+        }
       }
     } else if (
       importedSummary.latestStatus.toLowerCase() !== intent.status.toLowerCase()
     ) {
       // Sheet Riwayat Status hanya memuat histori lama -> tambahkan transisi ke status saat ini di sheet Data
-      await catatRiwayatStatusDevice(prisma, {
-        deviceId: intent.deviceId,
-        statusLama: importedSummary.latestStatus,
-        statusBaru: intent.status,
-        tglEfektif: intent.tglEfektifStatusKey ?? todayWib,
-        catatan: "Status terkini saat import",
-        changedBy: actorId,
-      });
+      const tglEfektifKey = intent.tglEfektifStatusKey ?? todayWib;
+      if (!statusTracker.hasExact(intent.deviceId, intent.status, tglEfektifKey)) {
+        await catatRiwayatStatusDevice(prisma, {
+          deviceId: intent.deviceId,
+          statusLama: importedSummary.latestStatus,
+          statusBaru: intent.status,
+          tglEfektif: tglEfektifKey,
+          catatan: "Status terkini saat import",
+          changedBy: actorId,
+        });
+        statusTracker.record(intent.deviceId, intent.status, tglEfektifKey);
+      }
     }
   }
 
@@ -1536,7 +1726,13 @@ export async function importDevices(payload: {
   revalidatePath("/report");
   revalidatePath("/jenis-devices");
 
-  return { berhasil, gagal: errors.length, errors };
+  return {
+    berhasil,
+    gagal: errors.length,
+    dilewati: skipped.length,
+    errors,
+    skipped,
+  };
 }
 
 // Import banyak tiket Troubleshoot sekaligus dari hasil parse Excel

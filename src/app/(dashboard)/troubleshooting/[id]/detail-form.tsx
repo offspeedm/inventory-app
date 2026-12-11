@@ -16,6 +16,10 @@ import {
   DateInputWithToday,
   formatDateToInput,
 } from "@/components/date-input-with-today";
+import {
+  buildTroubleshootingDeviceOptions,
+  type TroubleshootingDeviceOpt,
+} from "@/lib/troubleshooting-device-options";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
@@ -25,14 +29,7 @@ type UserOpt = Option & {
   branchId?: number | null;
   status: string;
 };
-type DeviceOpt = Option & {
-  userId: number | null;
-  companyId?: number | null;
-  branchId?: number | null;
-  kodeInventaris?: string | null;
-  merk?: string | null;
-  tipe?: string | null;
-};
+type DeviceOpt = TroubleshootingDeviceOpt;
 
 type TicketData = {
   id: number;
@@ -115,14 +112,6 @@ export function DetailFormTiket({
     [branches, companyId],
   );
 
-  const filteredDevices = useMemo(
-    () =>
-      userTerkendalaId
-        ? devices.filter((d) => d.userId === Number(userTerkendalaId))
-        : devices,
-    [devices, userTerkendalaId],
-  );
-
   // User aktif + user yang sudah terpasang pada tiket ini agar tidak hilang
   const selectableUsers = useMemo(
     () =>
@@ -184,14 +173,12 @@ export function DetailFormTiket({
 
   const deviceOptions = useMemo(
     () =>
-      filteredDevices.map((d) => ({
-        value: String(d.id),
-        label: d.nama,
-        sublabel:
-          [d.kodeInventaris, d.merk, d.tipe].filter(Boolean).join(" · ") ||
-          undefined,
-      })),
-    [filteredDevices],
+      buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+        currentDeviceId: ticket.deviceId,
+      }),
+    [devices, userTerkendalaId, ticket.deviceId],
   );
 
   const companyOptions = useMemo(
@@ -232,6 +219,30 @@ export function DetailFormTiket({
   function syncLokasiDariPerangkat(targetDeviceId: string): boolean {
     const selectedDevice = devices.find((d) => String(d.id) === targetDeviceId);
     if (!selectedDevice) return false;
+
+    const isOtherDevice =
+      Boolean(userTerkendalaId) &&
+      selectedDevice.userId !== Number(userTerkendalaId);
+
+    if (isOtherDevice) {
+      const nextCompanyId =
+        companyId ||
+        (selectedDevice.companyId ? String(selectedDevice.companyId) : "");
+      if (!companyId && nextCompanyId) {
+        setCompanyId(nextCompanyId);
+      }
+      if (
+        !branchId &&
+        nextCompanyId &&
+        selectedDevice.branchId &&
+        (!selectedDevice.companyId ||
+          String(selectedDevice.companyId) === nextCompanyId)
+      ) {
+        setBranchId(String(selectedDevice.branchId));
+      }
+      return true;
+    }
+
     setCompanyId(
       selectedDevice.companyId ? String(selectedDevice.companyId) : "",
     );
@@ -257,7 +268,21 @@ export function DetailFormTiket({
   }
 
   function handleUserTerkendalaChange(value: string) {
+    const prevUserTerkendalaId = userTerkendalaId;
     setUserTerkendalaId(value);
+
+    if (deviceId && value && value !== prevUserTerkendalaId) {
+      const nextUid = Number(value);
+      const selectedDevice = devices.find((d) => String(d.id) === deviceId);
+      const belongsToNextUser =
+        selectedDevice !== undefined &&
+        (selectedDevice.userId === nextUid ||
+          Boolean(selectedDevice.pastUserIds?.includes(nextUid)));
+      if (!belongsToNextUser) {
+        setDeviceId("");
+      }
+    }
+
     const u = users.find((x) => String(x.id) === value);
     if (!u) return;
 
@@ -449,8 +474,23 @@ export function DetailFormTiket({
             onChange={handleDeviceChange}
             options={deviceOptions}
             variant="underline"
-            placeholder="Ketik nama atau kode perangkat…"
+            placeholder={
+              userTerkendalaId
+                ? "Ketik perangkat user ini…"
+                : "Ketik nama perangkat…"
+            }
+            emptyText={
+              userTerkendalaId && deviceOptions.length === 0
+                ? "User ini belum memiliki perangkat saat ini maupun riwayat perangkat"
+                : "Perangkat tidak ditemukan"
+            }
           />
+          {userTerkendalaId && deviceOptions.length === 0 && (
+            <p className="mt-1 text-xs text-amber-600">
+              User ini belum memiliki perangkat saat ini maupun riwayat
+              perangkat.
+            </p>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">

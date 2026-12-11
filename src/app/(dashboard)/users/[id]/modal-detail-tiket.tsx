@@ -160,11 +160,6 @@ export function ModalDetailTiket({
                       {ticket.device.nama}
                       <ExternalLink className="h-3 w-3" />
                     </Link>
-                    {ticket.device.kodeInventaris ? (
-                      <span className="block font-mono text-xs font-normal text-slate-400">
-                        {ticket.device.kodeInventaris}
-                      </span>
-                    ) : null}
                   </>
                 ) : (
                   "-"

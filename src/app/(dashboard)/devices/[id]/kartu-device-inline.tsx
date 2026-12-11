@@ -10,7 +10,6 @@ import {
   Pencil,
   Save,
   X,
-  Tag,
 } from "lucide-react";
 import { updateDevice } from "../actions";
 import { getFieldsForType } from "@/config/device-fields";
@@ -430,11 +429,6 @@ export function KartuDeviceInline({
               <h1 className="text-xl font-bold text-slate-800">
                 {device.nama}
               </h1>
-              {device.kodeInventaris && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 font-mono text-xs font-medium text-white">
-                  <Tag className="h-3 w-3" /> {device.kodeInventaris}
-                </span>
-              )}
               <span
                 className={
                   "inline-block rounded-full px-2.5 py-0.5 text-xs font-medium " +

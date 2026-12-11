@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, MonitorSmartphone, Pencil, Save, Tag, User, UserCog, Wrench, X } from "lucide-react";
 import { updateTiket } from "../actions";
 import { KATEGORI_MASALAH } from "@/config/ticket-fields";
+import { SearchableSelect } from "@/components/searchable-select";
+import {
+  buildTroubleshootingDeviceOptions,
+  type TroubleshootingDeviceOpt,
+} from "@/lib/troubleshooting-device-options";
 
 type Option = { id: number; nama: string };
 type Branch = Option & { companyId: number | null };
-type DeviceOption = Option & { userId: number | null };
+type DeviceOption = TroubleshootingDeviceOpt;
 
 type TicketData = {
   id: number;
@@ -103,13 +108,81 @@ export function KartuTiketInline({
   const [userTerkendalaId, setUserTerkendalaId] = useState(
     ticket.userTerkendalaId ? String(ticket.userTerkendalaId) : ""
   );
+  const [deviceId, setDeviceId] = useState(
+    ticket.deviceId ? String(ticket.deviceId) : ""
+  );
 
   const filteredBranches = companyId
     ? branches.filter((b) => b.companyId === Number(companyId))
     : [];
-  const filteredDevices = userTerkendalaId
-    ? devices.filter((d) => d.userId === Number(userTerkendalaId))
-    : devices;
+  const deviceOptions = useMemo(
+    () =>
+      buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+        currentDeviceId: ticket.deviceId,
+      }),
+    [devices, userTerkendalaId, ticket.deviceId]
+  );
+
+  function handleUserTerkendalaChange(value: string) {
+    const prevUserTerkendalaId = userTerkendalaId;
+    setUserTerkendalaId(value);
+
+    if (deviceId && value && value !== prevUserTerkendalaId) {
+      const nextUid = Number(value);
+      const selectedDevice = devices.find((d) => String(d.id) === deviceId);
+      const belongsToNextUser =
+        selectedDevice !== undefined &&
+        (selectedDevice.userId === nextUid ||
+          Boolean(selectedDevice.pastUserIds?.includes(nextUid)));
+      if (!belongsToNextUser) {
+        setDeviceId("");
+      }
+    }
+  }
+
+  function handleDeviceChange(value: string) {
+    setDeviceId(value);
+    if (!value) return;
+
+    const selectedDevice = devices.find((d) => String(d.id) === value);
+    if (!selectedDevice) return;
+
+    const isOtherDevice =
+      Boolean(userTerkendalaId) &&
+      selectedDevice.userId !== Number(userTerkendalaId);
+
+    if (isOtherDevice) {
+      const nextCompanyId =
+        companyId ||
+        (selectedDevice.companyId ? String(selectedDevice.companyId) : "");
+      if (!companyId && nextCompanyId) {
+        setCompanyId(nextCompanyId);
+      }
+      if (
+        !branchId &&
+        nextCompanyId &&
+        selectedDevice.branchId &&
+        (!selectedDevice.companyId ||
+          String(selectedDevice.companyId) === nextCompanyId)
+      ) {
+        setBranchId(String(selectedDevice.branchId));
+      }
+      return;
+    }
+
+    if (selectedDevice.companyId !== undefined) {
+      setCompanyId(
+        selectedDevice.companyId ? String(selectedDevice.companyId) : ""
+      );
+    }
+    if (selectedDevice.branchId !== undefined) {
+      setBranchId(
+        selectedDevice.branchId ? String(selectedDevice.branchId) : ""
+      );
+    }
+  }
 
   const inputClass =
     "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500";
@@ -199,7 +272,7 @@ export function KartuTiketInline({
               <select
                 name="user_terkendala_id"
                 value={userTerkendalaId}
-                onChange={(e) => setUserTerkendalaId(e.target.value)}
+                onChange={(e) => handleUserTerkendalaChange(e.target.value)}
                 className={inputClass}
               >
                 <option value="">Pilih user</option>
@@ -214,14 +287,28 @@ export function KartuTiketInline({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-500">Perangkat Terkendala</label>
-            <select name="device_id" defaultValue={ticket.deviceId ?? ""} className={inputClass}>
-              <option value="">Tidak ada</option>
-              {filteredDevices.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.nama}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              name="device_id"
+              value={deviceId}
+              onChange={handleDeviceChange}
+              options={deviceOptions}
+              placeholder={
+                userTerkendalaId
+                  ? "Ketik perangkat user ini…"
+                  : "Ketik nama perangkat…"
+              }
+              emptyText={
+                userTerkendalaId && deviceOptions.length === 0
+                  ? "User ini belum memiliki perangkat saat ini maupun riwayat perangkat"
+                  : "Perangkat tidak ditemukan"
+              }
+            />
+            {userTerkendalaId && deviceOptions.length === 0 && (
+              <p className="mt-1 text-xs text-amber-600">
+                User ini belum memiliki perangkat saat ini maupun riwayat
+                perangkat.
+              </p>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
@@ -361,7 +448,15 @@ export function KartuTiketInline({
             </div>
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                setCompanyId(ticket.companyId ? String(ticket.companyId) : "");
+                setBranchId(ticket.branchId ? String(ticket.branchId) : "");
+                setUserTerkendalaId(
+                  ticket.userTerkendalaId ? String(ticket.userTerkendalaId) : ""
+                );
+                setDeviceId(ticket.deviceId ? String(ticket.deviceId) : "");
+                setEditing(true);
+              }}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-100"
             >
               <Pencil className="h-3.5 w-3.5" /> Edit

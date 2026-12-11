@@ -394,18 +394,13 @@ export function MonitoringGaransi({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-700 transition-colors group-hover:text-indigo-600">
                         {d.nama}
-                        {d.kodeInventaris && (
-                          <span className="ml-1.5 font-mono text-[11px] font-normal text-slate-400">
-                            {d.kodeInventaris}
-                          </span>
-                        )}
                       </p>
                       {specTeks && (
                         <p className="mt-0.5 truncate text-xs text-slate-400">
                           {specTeks}
                         </p>
                       )}
-                      <p className="mt-1 truncate text-xs">
+                      <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                         {d.userNama ? (
                           <span className="font-bold text-slate-800">
                             👤 {d.userNama}
@@ -415,9 +410,11 @@ export function MonitoringGaransi({
                             Belum ada pengguna
                           </span>
                         )}
-                      </p>
-                      <p className="truncate text-[11px] text-slate-500">
-                        {lokasiTeks || "-"}
+                        {lokasiTeks && (
+                          <span className="text-slate-500">
+                            · {lokasiTeks}
+                          </span>
+                        )}
                       </p>
                     </div>
 
@@ -529,7 +526,7 @@ export function MonitoringGaransi({
                                 {specTeks}
                               </p>
                             )}
-                            <p className="mt-1 truncate text-xs">
+                            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                               {d.userNama ? (
                                 <span className="font-bold text-slate-800">
                                   👤 {d.userNama}
@@ -539,9 +536,11 @@ export function MonitoringGaransi({
                                   Belum ada pengguna
                                 </span>
                               )}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-500">
-                              {lokasiTeks || "-"}
+                              {lokasiTeks && (
+                                <span className="text-slate-500">
+                                  · {lokasiTeks}
+                                </span>
+                              )}
                             </p>
                           </div>
 

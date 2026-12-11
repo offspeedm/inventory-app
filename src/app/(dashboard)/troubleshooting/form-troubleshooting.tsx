@@ -20,6 +20,10 @@ import {
 } from "@/config/ticket-fields";
 import { SearchableSelect } from "@/components/searchable-select";
 import { DateInputWithToday } from "@/components/date-input-with-today";
+import {
+  buildTroubleshootingDeviceOptions,
+  type TroubleshootingDeviceOpt,
+} from "@/lib/troubleshooting-device-options";
 
 type Company = { id: number; nama: string };
 type Branch = { id: number; nama: string; companyId: number | null };
@@ -31,16 +35,7 @@ type UserOpt = {
   branchId: number | null;
   status: string;
 };
-type DeviceOpt = {
-  id: number;
-  nama: string;
-  userId: number | null;
-  companyId?: number | null;
-  branchId?: number | null;
-  kodeInventaris?: string | null;
-  merk?: string | null;
-  tipe?: string | null;
-};
+type DeviceOpt = TroubleshootingDeviceOpt;
 
 export function FormTiket({
   companies,
@@ -79,14 +74,6 @@ export function FormTiket({
         ? branches.filter((b) => b.companyId === Number(companyId))
         : [],
     [branches, companyId],
-  );
-
-  const filteredDevices = useMemo(
-    () =>
-      userTerkendalaId
-        ? devices.filter((dv) => dv.userId === Number(userTerkendalaId))
-        : devices,
-    [devices, userTerkendalaId],
   );
 
   // Pelapor dan User Terkendala hanya menampilkan user aktif.
@@ -141,14 +128,11 @@ export function FormTiket({
 
   const deviceOptions = useMemo(
     () =>
-      filteredDevices.map((dv) => ({
-        value: String(dv.id),
-        label: dv.nama,
-        sublabel:
-          [dv.kodeInventaris, dv.merk, dv.tipe].filter(Boolean).join(" · ") ||
-          undefined,
-      })),
-    [filteredDevices],
+      buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+      }),
+    [devices, userTerkendalaId],
   );
 
   const companyOptions = useMemo(
@@ -177,6 +161,30 @@ export function FormTiket({
   function syncLokasiDariPerangkat(targetDeviceId: string): boolean {
     const selectedDevice = devices.find((d) => String(d.id) === targetDeviceId);
     if (!selectedDevice) return false;
+
+    const isOtherDevice =
+      Boolean(userTerkendalaId) &&
+      selectedDevice.userId !== Number(userTerkendalaId);
+
+    if (isOtherDevice) {
+      const nextCompanyId =
+        companyId ||
+        (selectedDevice.companyId ? String(selectedDevice.companyId) : "");
+      if (!companyId && nextCompanyId) {
+        setCompanyId(nextCompanyId);
+      }
+      if (
+        !branchId &&
+        nextCompanyId &&
+        selectedDevice.branchId &&
+        (!selectedDevice.companyId ||
+          String(selectedDevice.companyId) === nextCompanyId)
+      ) {
+        setBranchId(String(selectedDevice.branchId));
+      }
+      return true;
+    }
+
     setCompanyId(
       selectedDevice.companyId ? String(selectedDevice.companyId) : "",
     );
@@ -202,16 +210,29 @@ export function FormTiket({
   }
 
   function handleUserTerkendalaChange(value: string) {
+    const prevUserTerkendalaId = userTerkendalaId;
     setUserTerkendalaId(value);
-    setDeviceId("");
 
     const userTerpilih = activeUsers.find((user) => String(user.id) === value);
 
     if (!userTerpilih) {
+      setDeviceId("");
       setDivisi("");
       setCompanyId("");
       setBranchId("");
       return;
+    }
+
+    if (deviceId && value !== prevUserTerkendalaId) {
+      const nextUid = Number(value);
+      const selectedDevice = devices.find((d) => String(d.id) === deviceId);
+      const belongsToNextUser =
+        selectedDevice !== undefined &&
+        (selectedDevice.userId === nextUid ||
+          Boolean(selectedDevice.pastUserIds?.includes(nextUid)));
+      if (!belongsToNextUser) {
+        setDeviceId("");
+      }
     }
 
     setDivisi(userTerpilih.divisi ?? "");
@@ -491,12 +512,18 @@ export function FormTiket({
                   placeholder={
                     userTerkendalaId
                       ? "Ketik perangkat user ini…"
-                      : "Ketik nama atau kode perangkat…"
+                      : "Ketik nama perangkat…"
+                  }
+                  emptyText={
+                    userTerkendalaId && deviceOptions.length === 0
+                      ? "User ini belum memiliki perangkat saat ini maupun riwayat perangkat"
+                      : "Perangkat tidak ditemukan"
                   }
                 />
-                {userTerkendalaId && filteredDevices.length === 0 && (
+                {userTerkendalaId && deviceOptions.length === 0 && (
                   <p className="text-xs text-amber-600 mt-1">
-                    User ini belum memiliki perangkat terdaftar.
+                    User ini belum memiliki perangkat saat ini maupun riwayat
+                    perangkat.
                   </p>
                 )}
               </div>

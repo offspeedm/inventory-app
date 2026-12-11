@@ -1,7 +1,15 @@
-// src/components/ui/searchable-select.tsx
+// src/components/searchable-select.tsx
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, X } from "lucide-react";
 
@@ -10,6 +18,7 @@ export type SelectOption = {
   label: string;
   sublabel?: string;
   keywords?: string;
+  group?: string;
 };
 
 type SearchableSelectProps = {
@@ -53,6 +62,7 @@ export function SearchableSelect({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const listboxId = useId();
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -74,13 +84,16 @@ export function SearchableSelect({
     const q = query.trim().toLowerCase();
     if (!q) return options;
     return options.filter((opt) => {
-      const target = [opt.label, opt.sublabel, opt.keywords]
+      const target = [opt.label, opt.sublabel, opt.keywords, opt.group]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
       return target.includes(q);
     });
   }, [options, query]);
+
+  const activeHighlightIndex =
+    highlightIndex < filteredOptions.length ? highlightIndex : 0;
 
   const computeCoords = useCallback((): DropdownCoords | null => {
     if (!wrapperRef.current) return null;
@@ -134,13 +147,25 @@ export function SearchableSelect({
   function scrollOptionIntoView(index: number) {
     const list = listRef.current;
     if (!list) return;
-    const item = list.children[index] as HTMLElement | undefined;
+    const item = list.querySelector<HTMLElement>(
+      `[role="option"][data-option-index="${index}"]`,
+    );
     if (!item) return;
 
-    const itemTop = item.offsetTop;
-    const itemBottom = itemTop + item.offsetHeight;
-    if (itemTop < list.scrollTop) {
-      list.scrollTop = itemTop;
+    if (index === 0) {
+      list.scrollTop = 0;
+      return;
+    }
+
+    const prevSibling = item.previousElementSibling as HTMLElement | null;
+    const scrollTargetTop =
+      prevSibling?.getAttribute("role") === "presentation"
+        ? prevSibling.offsetTop
+        : item.offsetTop;
+    const itemBottom = item.offsetTop + item.offsetHeight;
+
+    if (scrollTargetTop < list.scrollTop) {
+      list.scrollTop = scrollTargetTop;
     } else if (itemBottom > list.scrollTop + list.clientHeight) {
       list.scrollTop = itemBottom - list.clientHeight;
     }
@@ -186,20 +211,21 @@ export function SearchableSelect({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (filteredOptions.length === 0) return;
-      const next = (highlightIndex + 1) % filteredOptions.length;
+      const next = (activeHighlightIndex + 1) % filteredOptions.length;
       setHighlightIndex(next);
       scrollOptionIntoView(next);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (filteredOptions.length === 0) return;
       const prev =
-        (highlightIndex - 1 + filteredOptions.length) % filteredOptions.length;
+        (activeHighlightIndex - 1 + filteredOptions.length) %
+        filteredOptions.length;
       setHighlightIndex(prev);
       scrollOptionIntoView(prev);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (filteredOptions[highlightIndex]) {
-        selectOption(filteredOptions[highlightIndex]);
+      if (filteredOptions[activeHighlightIndex]) {
+        selectOption(filteredOptions[activeHighlightIndex]);
       } else if (allowCustom && query.trim()) {
         onChange(query.trim());
         setQuery("");
@@ -227,6 +253,7 @@ export function SearchableSelect({
     open && !disabled && coords && typeof document !== "undefined"
       ? createPortal(
           <ul
+            id={listboxId}
             ref={listRef}
             role="listbox"
             style={{
@@ -246,39 +273,63 @@ export function SearchableSelect({
             ) : (
               filteredOptions.map((opt, idx) => {
                 const isSelected = opt.value === value;
-                const isHighlighted = idx === highlightIndex;
+                const isHighlighted = idx === activeHighlightIndex;
+                const groupName = opt.group?.trim() || undefined;
+                const prevGroupName =
+                  idx > 0
+                    ? filteredOptions[idx - 1].group?.trim() || undefined
+                    : undefined;
+                const showGroupHeader =
+                  Boolean(groupName) && groupName !== prevGroupName;
 
                 return (
-                  <li
-                    key={opt.value}
-                    role="option"
-                    aria-selected={isSelected}
-                    onMouseEnter={() => setHighlightIndex(idx)}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      selectOption(opt);
-                    }}
-                    className={
-                      "flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm transition-colors " +
-                      (isHighlighted
-                        ? "bg-indigo-50 text-indigo-700"
-                        : isSelected
-                          ? "bg-slate-50 font-medium text-slate-900"
-                          : "text-slate-700 hover:bg-slate-50")
-                    }
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate">{opt.label}</p>
-                      {opt.sublabel && (
-                        <p className="truncate text-[11px] text-slate-400">
-                          {opt.sublabel}
-                        </p>
-                      )}
-                    </div>
-                    {isSelected && (
-                      <Check className="h-4 w-4 shrink-0 text-indigo-600" />
+                  <Fragment key={opt.value}>
+                    {showGroupHeader && (
+                      <li
+                        role="presentation"
+                        aria-hidden="true"
+                        onMouseDown={(e) => e.preventDefault()}
+                        className={
+                          "select-none bg-slate-50/90 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 " +
+                          (idx > 0
+                            ? "mt-1 border-y border-slate-100"
+                            : "-mt-1 border-b border-slate-100")
+                        }
+                      >
+                        {groupName}
+                      </li>
                     )}
-                  </li>
+                    <li
+                      role="option"
+                      data-option-index={idx}
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setHighlightIndex(idx)}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        selectOption(opt);
+                      }}
+                      className={
+                        "flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm transition-colors " +
+                        (isHighlighted
+                          ? "bg-indigo-50 text-indigo-700"
+                          : isSelected
+                            ? "bg-slate-50 font-medium text-slate-900"
+                            : "text-slate-700 hover:bg-slate-50")
+                      }
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate">{opt.label}</p>
+                        {opt.sublabel && (
+                          <p className="truncate text-[11px] text-slate-400">
+                            {opt.sublabel}
+                          </p>
+                        )}
+                      </div>
+                      {isSelected && (
+                        <Check className="h-4 w-4 shrink-0 text-indigo-600" />
+                      )}
+                    </li>
+                  </Fragment>
                 );
               })
             )}
@@ -298,6 +349,7 @@ export function SearchableSelect({
           ref={inputRef}
           type="text"
           role="combobox"
+          aria-controls={listboxId}
           aria-expanded={open}
           aria-autocomplete="list"
           autoComplete="off"

@@ -311,7 +311,6 @@ export function GaransiDeviceSection({
 
     ws.columns = [
       { header: "No", width: 6 },
-      { header: "Kode Inventaris", width: 18 },
       { header: "Nama Perangkat", width: 24 },
       { header: "Jenis", width: 15 },
       { header: "Merk / Tipe", width: 22 },
@@ -345,7 +344,6 @@ export function GaransiDeviceSection({
         (d.durasiGaransiBulan === 0 ? "Tanpa Garansi" : "-");
       const row = ws.addRow([
         idx + 1,
-        d.kodeInventaris ?? "-",
         d.nama,
         d.jenis,
         [d.merk, d.tipe].filter(Boolean).join(" ") || "-",
@@ -360,8 +358,7 @@ export function GaransiDeviceSection({
         d.vendorGaransi ?? "-",
         d.hargaBeli ?? "",
       ]);
-      row.getCell(2).numFmt = "@";
-      row.getCell(6).numFmt = "@";
+      row.getCell(5).numFmt = "@";
       row.font = { size: 10, color: { argb: "FF1E293B" } };
     });
 
@@ -428,7 +425,7 @@ export function GaransiDeviceSection({
       ],
       body: filtered.map((d, idx) => [
         String(idx + 1),
-        `${d.nama}${d.kodeInventaris ? `\n${d.kodeInventaris}` : ""}`,
+        d.nama,
         d.jenis,
         `${d.pengguna}\n${d.perusahaan}${d.cabang !== "-" ? ` (${d.cabang})` : ""}`,
         formatTanggalID(d.tglBeli),

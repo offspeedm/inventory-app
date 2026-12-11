@@ -56,6 +56,9 @@ src/
 
 ## 3. Pembaruan & Perbaikan Terkini
 
+1. **Format Input Harga Beli Bergaya Rupiah (`<RupiahInput />`)**
+   - Menambahkan komponen [`src/components/rupiah-input.tsx`](src/components/rupiah-input.tsx) dengan prefix `Rp`, pemisah ribuan titik otomatis setiap 3 digit (mis. `10.000.000`), pelestarian posisi kursor saat mengedit di tengah angka, serta pengiriman nilai angka murni ke Server Action.
+   - Diterapkan di seluruh form perangkat (`form-device.tsx`, `baris-device.tsx`, `devices/[id]/detail-form.tsx`, `devices/[id]/kartu-device-inline.tsx`, dan `device-link-modal-trigger.tsx`) serta diperkuat dengan parser `parseHargaBeli()` di `devices/actions.ts`.
 1. **Penyempurnaan UX Tabel, Input Rupiah, & Tombol Tambah Seragam**
    - **Format Input Harga Beli Rupiah (`<RupiahInput />`):** Menambahkan [`src/components/rupiah-input.tsx`](src/components/rupiah-input.tsx) dengan prefix `Rp`, pemisah ribuan titik otomatis setiap 3 digit (mis. `10.000.000`), pelestarian posisi kursor, serta parser `parseHargaBeli()` di `devices/actions.ts`, diterapkan pada seluruh form perangkat.
    - **Kolom Seragam `Pengguna / Penempatan` (User Bold di Atas):** Menyeragamkan seluruh tabel, daftar, pop-up modal, dan slide PPT/export `.pptx` di Dashboard, Devices, Jenis Devices, Troubleshooting, dan Laporan agar nama pengguna tampil **bold** di atas perusahaan & cabang, plus mengaktifkan *sorting* kolom **Garansi** di tabel Devices.

@@ -18,7 +18,6 @@ import {
   Phone,
   Briefcase,
   MapPin,
-  Hash,
 } from "lucide-react";
 import { urgencyColor, statusColor } from "@/config/ticket-fields";
 import { SeksiPaginasi, fmtTanggalSingkat } from "@/components/seksi-paginasi";
@@ -386,12 +385,6 @@ export function SeksiPerusahaanDetail({
                     <h3 className="text-base font-bold text-slate-800">
                       Detail Perangkat
                     </h3>
-                    {selectedDevice.kodeInventaris && (
-                      <p className="inline-flex items-center gap-1 font-mono text-xs text-slate-400">
-                        <Hash className="h-3 w-3" />{" "}
-                        {selectedDevice.kodeInventaris}
-                      </p>
-                    )}
                   </div>
                 </div>
                 <button

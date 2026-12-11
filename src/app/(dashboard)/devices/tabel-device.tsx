@@ -20,7 +20,11 @@ import { BarisDevice } from "./baris-device";
 import { FormDevice } from "./form-device";
 import { PaginationBar } from "@/components/pagination-bar";
 import { ExportDeviceButton } from "./export-device-button";
-import { evaluasiGaransi, type InfoGaransi } from "@/lib/garansi";
+import {
+  evaluasiGaransi,
+  type InfoGaransi,
+  type StatusGaransiKode,
+} from "@/lib/garansi";
 
 export type DeviceItem = {
   id: number;
@@ -89,6 +93,17 @@ const USER_STATE_OPTIONS: {
   { value: "belum_pernah", label: "Belum Pernah Dipakai" },
 ];
 
+const GARANSI_OPTIONS: {
+  value: StatusGaransiKode;
+  label: string;
+}[] = [
+  { value: "aktif", label: "Aktif" },
+  { value: "segera_habis", label: "Segera Habis (≤ 90 hr)" },
+  { value: "expired", label: "Expired" },
+  { value: "tidak_bergaransi", label: "Tidak Bergaransi" },
+  { value: "belum_terdata", label: "Belum Terdata" },
+];
+
 function parseNumberList(param: string | null): number[] {
   if (!param) return [];
   return param
@@ -150,6 +165,13 @@ export function TabelDevice({
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() =>
     parseStringList(searchParams.get("status")),
   );
+  const [selectedGaransi, setSelectedGaransi] = useState<StatusGaransiKode[]>(
+    () =>
+      parseStringList(searchParams.get("garansi")).filter(
+        (g): g is StatusGaransiKode =>
+          GARANSI_OPTIONS.some((opt) => opt.value === g),
+      ),
+  );
   const [userStateFilter, setUserStateFilter] = useState<UserStateFilter>(
     () => {
       const u = searchParams.get("userState");
@@ -170,6 +192,7 @@ export function TabelDevice({
       searchParams.get("branch") ||
       searchParams.get("type") ||
       searchParams.get("status") ||
+      searchParams.get("garansi") ||
       searchParams.get("userState") ||
       searchParams.get("over3y") === "1",
     ),
@@ -218,6 +241,8 @@ export function TabelDevice({
     if (selectedTypes.length > 0) params.set("type", selectedTypes.join(","));
     if (selectedStatuses.length > 0)
       params.set("status", selectedStatuses.join(","));
+    if (selectedGaransi.length > 0)
+      params.set("garansi", selectedGaransi.join(","));
     if (userStateFilter) params.set("userState", userStateFilter);
     if (onlyOver3Years) params.set("over3y", "1");
     if (sortField !== "nama") params.set("sort", sortField);
@@ -231,6 +256,7 @@ export function TabelDevice({
     selectedBranches,
     selectedTypes,
     selectedStatuses,
+    selectedGaransi,
     userStateFilter,
     onlyOver3Years,
     sortField,
@@ -316,6 +342,7 @@ export function TabelDevice({
     selectedBranches.length +
     selectedTypes.length +
     selectedStatuses.length +
+    selectedGaransi.length +
     (userStateFilter ? 1 : 0) +
     (onlyOver3Years ? 1 : 0);
 
@@ -324,11 +351,20 @@ export function TabelDevice({
     setSelectedBranches([]);
     setSelectedTypes([]);
     setSelectedStatuses([]);
+    setSelectedGaransi([]);
     setUserStateFilter("");
     setOnlyOver3Years(false);
     setBranchSearch("");
     setPage(1);
   }
+
+  const garansiById = useMemo(
+    () =>
+      new Map<number, InfoGaransi>(
+        devices.map((d) => [d.id, evaluasiGaransi(d)]),
+      ),
+    [devices],
+  );
 
   const filteredDevices = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -380,6 +416,11 @@ export function TabelDevice({
         return false;
       }
 
+      if (selectedGaransi.length > 0) {
+        const kode = garansiById.get(d.id)?.kode ?? "belum_terdata";
+        if (!selectedGaransi.includes(kode)) return false;
+      }
+
       if (userStateFilter === "ada" && !d.user) {
         return false;
       }
@@ -402,11 +443,13 @@ export function TabelDevice({
     });
   }, [
     devices,
+    garansiById,
     search,
     selectedCompanies,
     selectedBranches,
     selectedTypes,
     selectedStatuses,
+    selectedGaransi,
     userStateFilter,
     onlyOver3Years,
   ]);
@@ -414,12 +457,6 @@ export function TabelDevice({
   const sortedDevices = useMemo(() => {
     const copy = [...filteredDevices];
     const dir = sortDir === "asc" ? 1 : -1;
-    const garansiById =
-      sortField === "garansi"
-        ? new Map<number, InfoGaransi>(
-            copy.map((d) => [d.id, evaluasiGaransi(d)]),
-          )
-        : null;
 
     copy.sort((a, b) => {
       if (sortField === "nama") {
@@ -473,7 +510,7 @@ export function TabelDevice({
     });
 
     return copy;
-  }, [filteredDevices, sortField, sortDir]);
+  }, [filteredDevices, garansiById, sortField, sortDir]);
 
   const totalItems = sortedDevices.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -737,6 +774,39 @@ export function TabelDevice({
                   }}
                 />
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Baris Filter Status Garansi */}
+        {isFilterOpen && (
+          <div className="border-t border-slate-200 bg-slate-50/40 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">
+                Status Garansi
+              </span>
+              {selectedGaransi.length > 0 && (
+                <span className="text-[11px] font-medium text-indigo-600">
+                  {selectedGaransi.length} dipilih
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
+              {GARANSI_OPTIONS.map((opt) => (
+                <SlicerButton
+                  key={opt.value}
+                  label={opt.label}
+                  active={selectedGaransi.includes(opt.value)}
+                  onClick={() => {
+                    setSelectedGaransi((prev) =>
+                      prev.includes(opt.value)
+                        ? prev.filter((x) => x !== opt.value)
+                        : [...prev, opt.value],
+                    );
+                    setPage(1);
+                  }}
+                />
+              ))}
             </div>
           </div>
         )}

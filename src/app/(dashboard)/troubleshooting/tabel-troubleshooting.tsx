@@ -20,6 +20,7 @@ import {
 import { BarisTiket } from "./baris-troubleshooting";
 import { FormTiket } from "./form-troubleshooting";
 import { PaginationBar } from "@/components/pagination-bar";
+import type { TroubleshootingDeviceOpt } from "@/lib/troubleshooting-device-options";
 import {
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
@@ -36,17 +37,7 @@ type UserOpt = {
   branchId: number | null;
   status: string;
 };
-type DeviceOpt = {
-  id: number;
-  nama: string;
-  userId: number | null;
-  companyId?: number | null;
-  branchId?: number | null;
-  kodeInventaris?: string | null;
-  serialNumber?: string | null;
-  merk?: string | null;
-  tipe?: string | null;
-};
+type DeviceOpt = TroubleshootingDeviceOpt;
 
 export type TicketRow = {
   id: number;

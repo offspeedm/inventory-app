@@ -190,9 +190,6 @@ export function RiwayatUserSections({
                           >
                             {device.nama}
                           </DeviceLinkModalTrigger>
-                          <p className="text-xs font-mono text-slate-400">
-                            {device.kodeInventaris ?? "Tanpa kode inventaris"}
-                          </p>
                           <p className="text-xs text-slate-400">
                             {[device.merk, device.tipe]
                               .filter(Boolean)

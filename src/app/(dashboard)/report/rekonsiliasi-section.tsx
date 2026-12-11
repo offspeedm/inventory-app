@@ -287,7 +287,6 @@ export function RekonsiliasiSection({
       { header: "Jenis Mutasi", width: 20 },
       { header: "Kategori", width: 18 },
       { header: "Nama Perangkat", width: 28 },
-      { header: "Kode Inventaris", width: 18 },
       { header: "Perusahaan", width: 28 },
       { header: "Cabang", width: 16 },
       { header: "Pengguna", width: 20 },
@@ -316,7 +315,6 @@ export function RekonsiliasiSection({
           jenis,
           item.kategori,
           item.nama,
-          item.kodeInventaris ?? "-",
           item.perusahaan,
           item.cabang,
           item.pengguna,
@@ -1297,7 +1295,7 @@ function RekonsiliasiDetailModal({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Cari nama perangkat, kode inventaris, S/N, perusahaan, cabang, pengguna, status..."
+              placeholder="Cari nama perangkat, S/N, perusahaan, cabang, pengguna, status..."
               className="w-full rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-xs outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -1340,11 +1338,11 @@ function RekonsiliasiDetailModal({
                           kodeInventaris={item.kodeInventaris}
                           onSaved={onDeviceSaved}
                         />
-                        <div className="mt-0.5 text-[11px] text-slate-400">
-                          {[item.kodeInventaris, item.serialNumber]
-                            .filter(Boolean)
-                            .join(" · ") || "-"}
-                        </div>
+                        {item.serialNumber && (
+                          <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                            SN: {item.serialNumber}
+                          </div>
+                        )}
                       </td>
 
                       {state.showCategoryColumn && (

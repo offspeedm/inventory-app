@@ -1221,10 +1221,27 @@ export function ImportDataView({
             <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               {hasil.berhasil} data berhasil diimpor
+              {(hasil.dilewati ?? 0) > 0 && (
+                <span className="text-amber-600">
+                  , {hasil.dilewati} duplikat dilewati
+                </span>
+              )}
               {hasil.gagal > 0 && (
                 <span className="text-red-600">, {hasil.gagal} gagal</span>
               )}
             </p>
+
+            {hasil.skipped && hasil.skipped.length > 0 && (
+              <div className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <ul className="space-y-1 text-xs text-amber-800">
+                  {hasil.skipped.map((item, idx) => (
+                    <li key={idx}>
+                      Baris {item.baris}: {item.pesan}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {hasil.errors.length > 0 && (
               <div className="max-h-56 overflow-y-auto rounded-lg border border-red-100 bg-red-50 p-3">
@@ -1285,7 +1302,20 @@ export function ImportDataView({
               <span className="font-medium text-slate-700">Update Garansi</span>{" "}
               (untuk melengkapi/memperbarui data garansi perangkat lama secara
               massal). Sheet tambahan bersifat opsional dan dapat dipakai
-              sendiri tanpa mengisi sheet Data.
+              sendiri tanpa mengisi sheet Data. Data duplikat pada sheet{" "}
+              <span className="font-medium text-slate-700">
+                Riwayat Pengguna
+              </span>
+              ,{" "}
+              <span className="font-medium text-slate-700">
+                Riwayat Penempatan
+              </span>
+              , dan{" "}
+              <span className="font-medium text-slate-700">Riwayat Status</span>{" "}
+              (baik yang tumpang tindih dengan sheet{" "}
+              <span className="font-medium text-slate-700">Data</span>, ganda di
+              dalam file, maupun sudah tercatat di database) akan dilewati
+              otomatis agar tidak menjadi data ganda.
             </p>
             <p>
               Kolom <span className="font-medium text-slate-700">Jenis</span>,{" "}
