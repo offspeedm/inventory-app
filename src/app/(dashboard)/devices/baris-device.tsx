@@ -20,7 +20,7 @@ import { getFieldsForType } from "@/config/device-fields";
 import { SearchableSelect } from "@/components/searchable-select";
 import { BadgeGaransi } from "@/components/badge-garansi";
 import { RupiahInput } from "@/components/rupiah-input";
-import { JENIS_GARANSI_OPTIONS, isTanpaGaransi } from "@/lib/garansi";
+import { JENIS_GARANSI_OPTIONS, isGaransiTanpaTanggal } from "@/lib/garansi";
 
 type DeviceType = { id: number; nama: string; spesifikasi?: string[] };
 type Company = { id: number; nama: string };
@@ -213,7 +213,7 @@ export function BarisDevice({
     vendorGaransi: vendorGaransi || null,
   };
 
-  const tanpaGaransiAktif = isTanpaGaransi(garansiPreviewEdit);
+  const tanggalGaransiNonaktif = isGaransiTanpaTanggal(garansiPreviewEdit);
 
   const selectedType = deviceTypes.find((t) => t.id === Number(typeId));
   const selectedTypeName = selectedType?.nama;
@@ -630,9 +630,9 @@ export function BarisDevice({
                       <input
                         name="tgl_garansi_berakhir"
                         type="date"
-                        value={tanpaGaransiAktif ? "" : tglGaransiBerakhir}
+                        value={tanggalGaransiNonaktif ? "" : tglGaransiBerakhir}
                         onChange={(e) => setTglGaransiBerakhir(e.target.value)}
-                        disabled={tanpaGaransiAktif}
+                        disabled={tanggalGaransiNonaktif}
                         className={
                           inputClass +
                           " bg-white disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
@@ -648,7 +648,7 @@ export function BarisDevice({
                         value={jenisGaransi}
                         onChange={(val) => {
                           setJenisGaransi(val);
-                          if (val === "Tanpa Garansi") {
+                          if (isGaransiTanpaTanggal({ jenisGaransi: val })) {
                             setTglGaransiBerakhir("");
                           }
                         }}

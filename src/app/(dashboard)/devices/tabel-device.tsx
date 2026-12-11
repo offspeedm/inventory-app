@@ -494,8 +494,11 @@ export function TabelDevice({
         const sisaB = gB?.sisaHari ?? null;
 
         if (sisaA === null && sisaB === null) {
-          const rankNull = (kode?: string) =>
-            kode === "tidak_bergaransi" ? 0 : 1;
+          const rankNull = (kode?: string) => {
+            if (kode === "expired") return 0;
+            if (kode === "tidak_bergaransi") return 1;
+            return 2;
+          };
           const rDiff = rankNull(gA?.kode) - rankNull(gB?.kode);
           if (rDiff !== 0) return rDiff;
           return a.nama.localeCompare(b.nama, "id");

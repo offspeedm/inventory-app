@@ -33,6 +33,7 @@ export default async function TroubleshootingPage() {
         serialNumber: true,
         merk: true,
         tipe: true,
+        type: { select: { nama: true } },
         assignments: {
           select: { userId: true },
         },
@@ -70,8 +71,9 @@ export default async function TroubleshootingPage() {
     }),
   ]);
 
-  const devices = devicesRaw.map(({ assignments, ...device }) => ({
+  const devices = devicesRaw.map(({ assignments, type, ...device }) => ({
     ...device,
+    typeNama: type?.nama ?? null,
     pastUserIds: Array.from(
       new Set(
         assignments

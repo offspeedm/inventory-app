@@ -12,6 +12,7 @@ import {
 } from "@/lib/device-status-history";
 import {
   hitungTglGaransiBerakhirKey,
+  isGaransiExpiredManual,
   isTanpaGaransi,
   parseTanggalGaransiKey,
 } from "@/lib/garansi";
@@ -88,17 +89,23 @@ function bacaForm(formData: FormData) {
     durasiGaransiBulan: durasiRaw,
     jenisGaransi,
   });
+  const expiredManual = isGaransiExpiredManual({ jenisGaransi });
 
-  const durasiGaransiBulan = tanpaGaransi ? 0 : durasiRaw;
-  const tglGaransiBerakhirKey = tanpaGaransi
-    ? null
-    : hitungTglGaransiBerakhirKey({
-        tglBeli,
-        tglGaransiMulai,
-        durasiGaransiBulan,
-        tglGaransiBerakhir: tglGaransiBerakhirRaw,
-        jenisGaransi,
-      });
+  const durasiGaransiBulan = tanpaGaransi
+    ? 0
+    : expiredManual
+      ? null
+      : durasiRaw;
+  const tglGaransiBerakhirKey =
+    tanpaGaransi || expiredManual
+      ? null
+      : hitungTglGaransiBerakhirKey({
+          tglBeli,
+          tglGaransiMulai,
+          durasiGaransiBulan,
+          tglGaransiBerakhir: tglGaransiBerakhirRaw,
+          jenisGaransi,
+        });
 
   return {
     nama: String(formData.get("nama") ?? "").trim(),

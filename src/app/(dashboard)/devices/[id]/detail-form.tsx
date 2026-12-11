@@ -13,7 +13,7 @@ import {
   JENIS_GARANSI_OPTIONS,
   formatTanggalGaransiId,
   hitungTglGaransiBerakhirKey,
-  isTanpaGaransi,
+  isGaransiTanpaTanggal,
 } from "@/lib/garansi";
 import {
   DateInputWithToday,
@@ -245,7 +245,7 @@ export function DetailFormDevice({
     vendorGaransi: vendorGaransi || null,
   };
 
-  const tanpaGaransiAktif = isTanpaGaransi(garansiPreview);
+  const tanggalGaransiNonaktif = isGaransiTanpaTanggal(garansiPreview);
 
   function handleCompanyChange(nextCompanyId: string) {
     setCompanyId(nextCompanyId);
@@ -567,9 +567,9 @@ export function DetailFormDevice({
                 <input
                   name="tgl_garansi_berakhir"
                   type="date"
-                  value={tanpaGaransiAktif ? "" : tglGaransiBerakhir}
+                  value={tanggalGaransiNonaktif ? "" : tglGaransiBerakhir}
                   onChange={(e) => setTglGaransiBerakhir(e.target.value)}
-                  disabled={tanpaGaransiAktif}
+                  disabled={tanggalGaransiNonaktif}
                   className={
                     fieldInput +
                     " bg-white/80 disabled:cursor-not-allowed disabled:opacity-50"
@@ -590,7 +590,7 @@ export function DetailFormDevice({
                   value={jenisGaransi}
                   onChange={(val) => {
                     setJenisGaransi(val);
-                    if (val === "Tanpa Garansi") {
+                    if (isGaransiTanpaTanggal({ jenisGaransi: val })) {
                       setTglGaransiBerakhir("");
                     }
                   }}

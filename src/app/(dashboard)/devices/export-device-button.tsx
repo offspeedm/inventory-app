@@ -619,7 +619,7 @@ export function ExportDeviceButton({
         formulaJenisGaransi,
         totalBarisValidasiData,
         "Jenis Garansi tidak dikenali",
-        "Pilih jenis garansi yang tersedia: Resmi / Onsite, Toko / Distributor, atau Tanpa Garansi.",
+        `Pilih jenis garansi yang tersedia: ${JENIS_GARANSI_OPTIONS.join(", ")}.`,
       );
       terapkanValidasiList(
         sheetData,

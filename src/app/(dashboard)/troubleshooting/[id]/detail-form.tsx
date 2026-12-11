@@ -18,6 +18,8 @@ import {
 } from "@/components/date-input-with-today";
 import {
   buildTroubleshootingDeviceOptions,
+  getTroubleshootingDeviceFieldMeta,
+  isKategoriPrinterScanner,
   type TroubleshootingDeviceOpt,
 } from "@/lib/troubleshooting-device-options";
 
@@ -171,15 +173,43 @@ export function DetailFormTiket({
     [selectableTeknisi],
   );
 
+  const selectedUserTerkendala = useMemo(
+    () => users.find((u) => String(u.id) === userTerkendalaId),
+    [users, userTerkendalaId],
+  );
+
   const deviceOptions = useMemo(
     () =>
       buildTroubleshootingDeviceOptions({
         devices,
         userTerkendalaId,
         currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId,
+        branchId,
+        userCompanyId: selectedUserTerkendala?.companyId,
+        userBranchId: selectedUserTerkendala?.branchId,
       }),
-    [devices, userTerkendalaId, ticket.deviceId],
+    [
+      devices,
+      userTerkendalaId,
+      ticket.deviceId,
+      kategori,
+      companyId,
+      branchId,
+      selectedUserTerkendala,
+    ],
   );
+
+  const deviceFieldMeta = getTroubleshootingDeviceFieldMeta({
+    kategori,
+    userTerkendalaId,
+    companyId,
+    branchId,
+    userCompanyId: selectedUserTerkendala?.companyId,
+    userBranchId: selectedUserTerkendala?.branchId,
+    optionsCount: deviceOptions.length,
+  });
 
   const companyOptions = useMemo(
     () => companies.map((c) => ({ value: String(c.id), label: c.nama })),
@@ -267,41 +297,115 @@ export function DetailFormTiket({
     syncLokasiDariPerangkat(value);
   }
 
+  function handleKategoriChange(nextKategori: string) {
+    setKategori(nextKategori);
+    if (!deviceId) return;
+    const nextOptions = buildTroubleshootingDeviceOptions({
+      devices,
+      userTerkendalaId,
+      currentDeviceId: ticket.deviceId,
+      kategori: nextKategori,
+      companyId,
+      branchId,
+      userCompanyId: selectedUserTerkendala?.companyId,
+      userBranchId: selectedUserTerkendala?.branchId,
+    });
+    if (!nextOptions.some((opt) => opt.value === deviceId)) {
+      setDeviceId("");
+    }
+  }
+
   function handleUserTerkendalaChange(value: string) {
-    const prevUserTerkendalaId = userTerkendalaId;
     setUserTerkendalaId(value);
 
-    if (deviceId && value && value !== prevUserTerkendalaId) {
-      const nextUid = Number(value);
-      const selectedDevice = devices.find((d) => String(d.id) === deviceId);
-      const belongsToNextUser =
-        selectedDevice !== undefined &&
-        (selectedDevice.userId === nextUid ||
-          Boolean(selectedDevice.pastUserIds?.includes(nextUid)));
-      if (!belongsToNextUser) {
+    const u = users.find((x) => String(x.id) === value);
+    if (!u) {
+      if (deviceId) {
+        const nextOptions = buildTroubleshootingDeviceOptions({
+          devices,
+          userTerkendalaId: value,
+          currentDeviceId: ticket.deviceId,
+          kategori,
+          companyId,
+          branchId,
+        });
+        if (!nextOptions.some((opt) => opt.value === deviceId)) {
+          setDeviceId("");
+        }
+      }
+      return;
+    }
+
+    const nextCompanyId = u.companyId ? String(u.companyId) : "";
+    const nextBranchId = u.branchId ? String(u.branchId) : "";
+
+    if (deviceId) {
+      const nextOptions = buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId: value,
+        currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId: nextCompanyId,
+        branchId: nextBranchId,
+        userCompanyId: u.companyId,
+        userBranchId: u.branchId,
+      });
+      if (!nextOptions.some((opt) => opt.value === deviceId)) {
         setDeviceId("");
       }
     }
 
-    const u = users.find((x) => String(x.id) === value);
-    if (!u) return;
-
     setDivisi(u.divisi ?? "");
-    setCompanyId(u.companyId ? String(u.companyId) : "");
-    setBranchId(u.branchId ? String(u.branchId) : "");
+    setCompanyId(nextCompanyId);
+    setBranchId(nextBranchId);
   }
 
   function handleCompanyChange(nextCompanyId: string) {
     setCompanyId(nextCompanyId);
-    if (!nextCompanyId) {
-      setBranchId("");
-      return;
+    let nextBranchId = "";
+    if (nextCompanyId) {
+      const stillValid = branches.some(
+        (b) => b.id === Number(branchId) && b.companyId === Number(nextCompanyId),
+      );
+      nextBranchId = stillValid ? branchId : "";
     }
-    const stillValid = branches.some(
-      (b) => b.id === Number(branchId) && b.companyId === Number(nextCompanyId),
-    );
-    if (!stillValid) {
-      setBranchId("");
+    if (nextBranchId !== branchId) {
+      setBranchId(nextBranchId);
+    }
+
+    if (deviceId && isKategoriPrinterScanner(kategori)) {
+      const nextOptions = buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+        currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId: nextCompanyId,
+        branchId: nextBranchId,
+        userCompanyId: selectedUserTerkendala?.companyId,
+        userBranchId: selectedUserTerkendala?.branchId,
+      });
+      if (!nextOptions.some((opt) => opt.value === deviceId)) {
+        setDeviceId("");
+      }
+    }
+  }
+
+  function handleBranchChange(nextBranchId: string) {
+    setBranchId(nextBranchId);
+    if (deviceId && isKategoriPrinterScanner(kategori)) {
+      const nextOptions = buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+        currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId,
+        branchId: nextBranchId,
+        userCompanyId: selectedUserTerkendala?.companyId,
+        userBranchId: selectedUserTerkendala?.branchId,
+      });
+      if (!nextOptions.some((opt) => opt.value === deviceId)) {
+        setDeviceId("");
+      }
     }
   }
 
@@ -383,7 +487,7 @@ export function DetailFormTiket({
             <SearchableSelect
               name="kategori"
               value={kategori}
-              onChange={setKategori}
+              onChange={handleKategoriChange}
               options={kategoriOptions}
               variant="underline"
               placeholder="Ketik atau pilih kategori…"
@@ -474,21 +578,12 @@ export function DetailFormTiket({
             onChange={handleDeviceChange}
             options={deviceOptions}
             variant="underline"
-            placeholder={
-              userTerkendalaId
-                ? "Ketik perangkat user ini…"
-                : "Ketik nama perangkat…"
-            }
-            emptyText={
-              userTerkendalaId && deviceOptions.length === 0
-                ? "User ini belum memiliki perangkat saat ini maupun riwayat perangkat"
-                : "Perangkat tidak ditemukan"
-            }
+            placeholder={deviceFieldMeta.placeholder}
+            emptyText={deviceFieldMeta.emptyText}
           />
-          {userTerkendalaId && deviceOptions.length === 0 && (
+          {deviceFieldMeta.warningText && (
             <p className="mt-1 text-xs text-amber-600">
-              User ini belum memiliki perangkat saat ini maupun riwayat
-              perangkat.
+              {deviceFieldMeta.warningText}
             </p>
           )}
         </div>
@@ -522,7 +617,7 @@ export function DetailFormTiket({
             <SearchableSelect
               name="branch_id"
               value={branchId}
-              onChange={setBranchId}
+              onChange={handleBranchChange}
               options={branchOptions}
               disabled={!companyId}
               variant="underline"

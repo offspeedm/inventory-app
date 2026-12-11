@@ -8,6 +8,8 @@ import { KATEGORI_MASALAH } from "@/config/ticket-fields";
 import { SearchableSelect } from "@/components/searchable-select";
 import {
   buildTroubleshootingDeviceOptions,
+  getTroubleshootingDeviceFieldMeta,
+  isKategoriPrinterScanner,
   type TroubleshootingDeviceOpt,
 } from "@/lib/troubleshooting-device-options";
 
@@ -103,6 +105,7 @@ export function KartuTiketInline({
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [kategori, setKategori] = useState(ticket.kategori ?? "");
   const [companyId, setCompanyId] = useState(ticket.companyId ? String(ticket.companyId) : "");
   const [branchId, setBranchId] = useState(ticket.branchId ? String(ticket.branchId) : "");
   const [userTerkendalaId, setUserTerkendalaId] = useState(
@@ -121,22 +124,87 @@ export function KartuTiketInline({
         devices,
         userTerkendalaId,
         currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId,
+        branchId,
       }),
-    [devices, userTerkendalaId, ticket.deviceId]
+    [devices, userTerkendalaId, ticket.deviceId, kategori, companyId, branchId]
   );
 
+  const deviceFieldMeta = getTroubleshootingDeviceFieldMeta({
+    kategori,
+    userTerkendalaId,
+    companyId,
+    branchId,
+    optionsCount: deviceOptions.length,
+  });
+
+  function handleKategoriChange(nextKategori: string) {
+    setKategori(nextKategori);
+    if (!deviceId) return;
+    const nextOptions = buildTroubleshootingDeviceOptions({
+      devices,
+      userTerkendalaId,
+      currentDeviceId: ticket.deviceId,
+      kategori: nextKategori,
+      companyId,
+      branchId,
+    });
+    if (!nextOptions.some((opt) => opt.value === deviceId)) {
+      setDeviceId("");
+    }
+  }
+
   function handleUserTerkendalaChange(value: string) {
-    const prevUserTerkendalaId = userTerkendalaId;
     setUserTerkendalaId(value);
 
-    if (deviceId && value && value !== prevUserTerkendalaId) {
-      const nextUid = Number(value);
-      const selectedDevice = devices.find((d) => String(d.id) === deviceId);
-      const belongsToNextUser =
-        selectedDevice !== undefined &&
-        (selectedDevice.userId === nextUid ||
-          Boolean(selectedDevice.pastUserIds?.includes(nextUid)));
-      if (!belongsToNextUser) {
+    if (deviceId) {
+      const nextOptions = buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId: value,
+        currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId,
+        branchId,
+      });
+      if (!nextOptions.some((opt) => opt.value === deviceId)) {
+        setDeviceId("");
+      }
+    }
+  }
+
+  function handleCompanyChange(nextCompanyId: string) {
+    setCompanyId(nextCompanyId);
+    const nextBranchId = "";
+    setBranchId(nextBranchId);
+
+    if (deviceId && isKategoriPrinterScanner(kategori)) {
+      const nextOptions = buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+        currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId: nextCompanyId,
+        branchId: nextBranchId,
+      });
+      if (!nextOptions.some((opt) => opt.value === deviceId)) {
+        setDeviceId("");
+      }
+    }
+  }
+
+  function handleBranchChange(nextBranchId: string) {
+    setBranchId(nextBranchId);
+    if (deviceId && isKategoriPrinterScanner(kategori)) {
+      const nextOptions = buildTroubleshootingDeviceOptions({
+        devices,
+        userTerkendalaId,
+        currentDeviceId: ticket.deviceId,
+        kategori,
+        companyId,
+        branchId: nextBranchId,
+      });
+      if (!nextOptions.some((opt) => opt.value === deviceId)) {
         setDeviceId("");
       }
     }
@@ -214,7 +282,12 @@ export function KartuTiketInline({
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-500">Kategori</label>
-              <select name="kategori" defaultValue={ticket.kategori ?? ""} className={inputClass}>
+              <select
+                name="kategori"
+                value={kategori}
+                onChange={(e) => handleKategoriChange(e.target.value)}
+                className={inputClass}
+              >
                 <option value="">Pilih kategori</option>
                 {KATEGORI_MASALAH.map((k) => (
                   <option key={k} value={k}>
@@ -292,21 +365,12 @@ export function KartuTiketInline({
               value={deviceId}
               onChange={handleDeviceChange}
               options={deviceOptions}
-              placeholder={
-                userTerkendalaId
-                  ? "Ketik perangkat user ini…"
-                  : "Ketik nama perangkat…"
-              }
-              emptyText={
-                userTerkendalaId && deviceOptions.length === 0
-                  ? "User ini belum memiliki perangkat saat ini maupun riwayat perangkat"
-                  : "Perangkat tidak ditemukan"
-              }
+              placeholder={deviceFieldMeta.placeholder}
+              emptyText={deviceFieldMeta.emptyText}
             />
-            {userTerkendalaId && deviceOptions.length === 0 && (
+            {deviceFieldMeta.warningText && (
               <p className="mt-1 text-xs text-amber-600">
-                User ini belum memiliki perangkat saat ini maupun riwayat
-                perangkat.
+                {deviceFieldMeta.warningText}
               </p>
             )}
           </div>
@@ -321,10 +385,7 @@ export function KartuTiketInline({
               <select
                 name="company_id"
                 value={companyId}
-                onChange={(e) => {
-                  setCompanyId(e.target.value);
-                  setBranchId("");
-                }}
+                onChange={(e) => handleCompanyChange(e.target.value)}
                 className={inputClass}
               >
                 <option value="">Pilih perusahaan</option>
@@ -340,7 +401,7 @@ export function KartuTiketInline({
               <select
                 name="branch_id"
                 value={branchId}
-                onChange={(e) => setBranchId(e.target.value)}
+                onChange={(e) => handleBranchChange(e.target.value)}
                 disabled={!companyId}
                 className={inputClass + " disabled:bg-slate-100"}
               >
@@ -449,6 +510,7 @@ export function KartuTiketInline({
             <button
               type="button"
               onClick={() => {
+                setKategori(ticket.kategori ?? "");
                 setCompanyId(ticket.companyId ? String(ticket.companyId) : "");
                 setBranchId(ticket.branchId ? String(ticket.branchId) : "");
                 setUserTerkendalaId(

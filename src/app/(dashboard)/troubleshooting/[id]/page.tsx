@@ -105,6 +105,7 @@ export default async function TicketDetailPage({
         serialNumber: true,
         merk: true,
         tipe: true,
+        type: { select: { nama: true } },
         assignments: {
           select: { userId: true },
         },
@@ -183,8 +184,9 @@ export default async function TicketDetailPage({
       : Promise.resolve(null),
   ]);
 
-  const devices = devicesRaw.map(({ assignments, ...device }) => ({
+  const devices = devicesRaw.map(({ assignments, type, ...device }) => ({
     ...device,
+    typeNama: type?.nama ?? null,
     pastUserIds: Array.from(
       new Set(
         assignments

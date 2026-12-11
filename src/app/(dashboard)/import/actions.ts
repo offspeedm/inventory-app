@@ -18,7 +18,11 @@ import {
 } from "@/lib/device-import-dedup";
 import { requireRole } from "@/lib/auth";
 import { normalizeRole } from "@/lib/session";
-import { JENIS_GARANSI_OPTIONS, isTanpaGaransi } from "@/lib/garansi";
+import {
+  JENIS_GARANSI_OPTIONS,
+  isGaransiExpiredManual,
+  isTanpaGaransi,
+} from "@/lib/garansi";
 import {
   KATEGORI_MASALAH,
   URGENCY_OPTIONS,
@@ -235,6 +239,10 @@ function cocokkanJenisGaransi(raw: string): string | null {
 
   if (normalized === "toko distributor") {
     return "Toko / Distributor";
+  }
+
+  if (normalized === "garansi expired") {
+    return "Expired";
   }
 
   return (
@@ -861,9 +869,10 @@ export async function importDevices(payload: {
 
     const vendorGaransi = bersih(row["Vendor Garansi"]) || null;
     const tanpaGaransi = isTanpaGaransi({ jenisGaransi });
+    const expiredManual = isGaransiExpiredManual({ jenisGaransi });
     const durasiGaransiBulan = tanpaGaransi ? 0 : null;
     const tglGaransiBerakhir =
-      !tanpaGaransi && tglAkhirGaransiKey
+      !tanpaGaransi && !expiredManual && tglAkhirGaransiKey
         ? toDbDateValue(tglAkhirGaransiKey)
         : null;
 
@@ -1680,6 +1689,7 @@ export async function importDevices(payload: {
     }
 
     const tanpaGaransi = isTanpaGaransi({ jenisGaransi });
+    const expiredManual = isGaransiExpiredManual({ jenisGaransi });
     const updateData: {
       tglGaransiBerakhir?: Date | null;
       durasiGaransiBulan?: number | null;
@@ -1690,6 +1700,11 @@ export async function importDevices(payload: {
     if (tanpaGaransi) {
       updateData.jenisGaransi = "Tanpa Garansi";
       updateData.durasiGaransiBulan = 0;
+      updateData.tglGaransiBerakhir = null;
+      if (vendorRaw) updateData.vendorGaransi = vendorRaw;
+    } else if (expiredManual) {
+      updateData.jenisGaransi = "Expired";
+      updateData.durasiGaransiBulan = null;
       updateData.tglGaransiBerakhir = null;
       if (vendorRaw) updateData.vendorGaransi = vendorRaw;
     } else {

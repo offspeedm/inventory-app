@@ -9,6 +9,7 @@ import {
 } from "@/lib/device-status-history";
 import {
   hitungTglGaransiBerakhirKey,
+  isGaransiExpiredManual,
   isTanpaGaransi,
   parseTanggalGaransiKey,
 } from "@/lib/garansi";
@@ -196,16 +197,22 @@ export async function PATCH(
         durasiGaransiBulan: durasiValid,
         jenisGaransi,
       });
-      const durasiGaransiBulan = tanpaGaransi ? 0 : durasiValid;
-      const akhirKey = tanpaGaransi
-        ? null
-        : hitungTglGaransiBerakhirKey({
-            tglBeli: tglBeliDate,
-            tglGaransiMulai,
-            durasiGaransiBulan,
-            tglGaransiBerakhir: toNullableStr(body.tglGaransiBerakhir),
-            jenisGaransi,
-          });
+      const expiredManual = isGaransiExpiredManual({ jenisGaransi });
+      const durasiGaransiBulan = tanpaGaransi
+        ? 0
+        : expiredManual
+          ? null
+          : durasiValid;
+      const akhirKey =
+        tanpaGaransi || expiredManual
+          ? null
+          : hitungTglGaransiBerakhirKey({
+              tglBeli: tglBeliDate,
+              tglGaransiMulai,
+              durasiGaransiBulan,
+              tglGaransiBerakhir: toNullableStr(body.tglGaransiBerakhir),
+              jenisGaransi,
+            });
       warrantyUpdate = {
         tglGaransiMulai,
         durasiGaransiBulan,

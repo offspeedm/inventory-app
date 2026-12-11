@@ -5,6 +5,7 @@ export const JENIS_GARANSI_OPTIONS = [
   "Resmi / Onsite",
   "Toko / Distributor",
   "Tanpa Garansi",
+  "Expired",
 ] as const;
 
 export const DEFAULT_AMBANG_SEGERA_HABIS_HARI = 90;
@@ -168,22 +169,32 @@ function formatTahunBulan(tahun: number, bulan: number): string {
   return bagian.join(" ");
 }
 
+export function isGaransiExpiredManual(input: DataGaransiInput): boolean {
+  const jenis = (input.jenisGaransi ?? "").trim().toLowerCase();
+  return jenis === "expired" || jenis === "garansi expired";
+}
+
 export function isTanpaGaransi(input: DataGaransiInput): boolean {
+  if (isGaransiExpiredManual(input)) return false;
   if (input.durasiGaransiBulan === 0) return true;
   const jenis = (input.jenisGaransi ?? "").trim().toLowerCase();
   return jenis === "tanpa garansi";
 }
 
+export function isGaransiTanpaTanggal(input: DataGaransiInput): boolean {
+  return isTanpaGaransi(input) || isGaransiExpiredManual(input);
+}
+
 /**
  * Menentukan tanggal berakhir garansi acuan ("YYYY-MM-DD"):
- * 1. Jika unit ditandai Tanpa Garansi / durasi 0 -> null
+ * 1. Jika unit ditandai Tanpa Garansi / durasi 0 / Expired manual -> null
  * 2. Gunakan tglGaransiBerakhir eksplisit jika ada (input langsung lapis 3)
  * 3. Jika kosong, hitung (tglGaransiMulai || tglBeli) + durasiGaransiBulan (bila > 0)
  */
 export function hitungTglGaransiBerakhirKey(
   input: DataGaransiInput,
 ): string | null {
-  if (isTanpaGaransi(input)) return null;
+  if (isGaransiTanpaTanggal(input)) return null;
 
   const akhirEksplisit = parseTanggalGaransiKey(input.tglGaransiBerakhir);
   if (akhirEksplisit) return akhirEksplisit;
@@ -212,10 +223,11 @@ export function formatTanggalGaransiId(dateKey: string | null): string {
 /**
  * Mengevaluasi status garansi perangkat secara berurutan:
  * 1. Tidak Bergaransi (durasi === 0 atau jenis === "Tanpa Garansi")
- * 2. Belum Terdata (tidak ada tglGaransiBerakhir maupun kombinasi tglMulai/tglBeli + durasi > 0)
- * 3. Aktif (sisaHari > ambangHari, default 90 hari)
- * 4. Segera Habis (1 s/d ambangHari)
- * 5. Expired (sisaHari <= 0)
+ * 2. Expired manual (jenis === "Expired" tanpa perlu tanggal berakhir)
+ * 3. Belum Terdata (tidak ada tglGaransiBerakhir maupun kombinasi tglMulai/tglBeli + durasi > 0)
+ * 4. Aktif (sisaHari > ambangHari, default 90 hari)
+ * 5. Segera Habis (1 s/d ambangHari)
+ * 6. Expired (sisaHari <= 0)
  */
 export function evaluasiGaransi(
   input: DataGaransiInput,
@@ -238,6 +250,20 @@ export function evaluasiGaransi(
       label: "Tidak Bergaransi",
       badgeClass:
         "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80",
+      tglMulaiAcuan,
+      tglBerakhirAcuan: null,
+      sisaHari: null,
+    };
+  }
+
+  // 2. Unit ditandai expired manual (tanpa perlu tanggal berakhir)
+  if (isGaransiExpiredManual(input)) {
+    return {
+      kode: "expired",
+      statusLabel: "Expired",
+      detailLabel: null,
+      label: "Expired",
+      badgeClass: "bg-red-100 text-red-700 ring-1 ring-inset ring-red-200",
       tglMulaiAcuan,
       tglBerakhirAcuan: null,
       sisaHari: null,

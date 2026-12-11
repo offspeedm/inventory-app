@@ -581,7 +581,7 @@ function tambahDropdownDevice(
     "Jenis Garansi",
     formulaJenisGaransi,
     "Jenis Garansi tidak dikenali",
-    "Pilih jenis garansi yang tersedia: Resmi / Onsite, Toko / Distributor, atau Tanpa Garansi.",
+    `Pilih jenis garansi yang tersedia: ${JENIS_GARANSI_OPTIONS.join(", ")}.`,
   );
 
   terapkanValidasiList(
@@ -673,7 +673,7 @@ function tambahDropdownDevice(
     "Jenis Garansi",
     formulaJenisGaransi,
     "Jenis Garansi tidak dikenali",
-    "Pilih jenis garansi yang tersedia: Resmi / Onsite, Toko / Distributor, atau Tanpa Garansi.",
+    `Pilih jenis garansi yang tersedia: ${JENIS_GARANSI_OPTIONS.join(", ")}.`,
   );
 }
 
@@ -1542,8 +1542,10 @@ export function ImportDataView({
                   </span>{" "}
                   — opsional; Tgl Akhir Garansi format YYYY-MM-DD, Jenis Garansi
                   berupa dropdown ({JENIS_GARANSI_OPTIONS.join(" / ")}; memilih
-                  &quot;Tanpa Garansi&quot; menandai unit Tidak Bergaransi), dan
-                  Vendor Garansi berupa teks bebas
+                  &quot;Tanpa Garansi&quot; menandai unit Tidak Bergaransi, dan
+                  memilih &quot;Expired&quot; menandai garansi perangkat lama
+                  sudah habis tanpa perlu mengisi tanggal), dan Vendor Garansi
+                  berupa teks bebas
                 </li>
                 <li>
                   <span className="font-medium text-slate-700">
@@ -1671,9 +1673,10 @@ export function ImportDataView({
                   <span className="font-medium text-slate-700">
                     Tgl Akhir Garansi, Jenis Garansi, Vendor Garansi
                   </span>{" "}
-                  — isi minimal salah satu; dapat dipakai langsung tanpa mengisi
-                  sheet Data untuk melengkapi garansi perangkat lama secara
-                  massal
+                  — isi minimal salah satu; memilih &quot;Expired&quot; atau
+                  &quot;Tanpa Garansi&quot; pada Jenis Garansi dapat langsung
+                  dipakai tanpa mengisi Tgl Akhir Garansi untuk melengkapi
+                  garansi perangkat lama secara massal
                 </li>
               </ul>
             </div>
